@@ -51,7 +51,7 @@ import org.json.JSONException;
 )
 public class CapgoFilePickerPlugin extends Plugin {
 
-    private final String pluginVersion = "8.2.9";
+    private final String pluginVersion = "9.0.0";
 
     private PickerLaunchQueue pickerLaunchQueue;
 
