@@ -234,7 +234,12 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
         return utTypes.isEmpty ? [.item] : utTypes
     }
 
-    private func getFileInfo(from url: URL, readData: Bool) -> [String: Any] {
+    private enum FileLoadOutcome {
+        case file([String: Any])
+        case failure([String: Any])
+    }
+
+    private func getFileInfo(from url: URL, readData: Bool) throws -> [String: Any] {
         var result: [String: Any] = [
             "name": url.lastPathComponent,
             "path": url.path
@@ -246,20 +251,29 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
             result["mimeType"] = "application/octet-stream"
         }
 
-        if let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) {
-            if let size = attributes[.size] as? Int64 {
-                result["size"] = size
-            }
-            if let modifiedDate = attributes[.modificationDate] as? Date {
-                result["modifiedAt"] = Int64(modifiedDate.timeIntervalSince1970 * 1000)
-            }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError, userInfo: nil)
         }
 
-        if readData, let data = try? Data(contentsOf: url) {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let size = attributes[.size] as? Int64 else {
+            throw NSError(
+                domain: NSCocoaErrorDomain,
+                code: NSFileReadUnknownError,
+                userInfo: [NSLocalizedDescriptionKey: "Unable to read file size"]
+            )
+        }
+        result["size"] = size
+
+        if let modifiedDate = attributes[.modificationDate] as? Date {
+            result["modifiedAt"] = Int64(modifiedDate.timeIntervalSince1970 * 1000)
+        }
+
+        if readData {
+            let data = try Data(contentsOf: url)
             result["data"] = data.base64EncodedString()
         }
 
-        // Get dimensions for images
         if let mimeType = result["mimeType"] as? String, mimeType.hasPrefix("image/") {
             if let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
                let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [String: Any] {
@@ -296,19 +310,25 @@ extension CapgoFilePickerPlugin: UIDocumentPickerDelegate {
         }
 
         var files: [[String: Any]] = []
-        for url in urls {
+        var failures: [[String: Any]] = []
+        for (index, url) in urls.enumerated() {
             let granted = url.startAccessingSecurityScopedResource()
             defer { if granted { url.stopAccessingSecurityScopedResource() } }
-            files.append(getFileInfo(from: url, readData: readData))
+            let name = url.lastPathComponent
+            do {
+                files.append(try getFileInfo(from: url, readData: readData))
+            } catch {
+                failures.append(PickFailureMapper.failurePayload(index: index, name: name, error: error))
+            }
         }
-        call.resolve(["files": files])
+        call.resolve(["files": files, "failures": failures])
     }
 
     public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         guard let call = pendingCall else { return }
         pendingCall = nil
         notifyListeners("pickerDismissed", data: [:])
-        call.resolve(["files": []])
+        call.resolve(["files": [], "failures": []])
     }
 }
 
@@ -323,20 +343,48 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
         if results.isEmpty {
             pendingCall = nil
             notifyListeners("pickerDismissed", data: [:])
-            call.resolve(["files": []])
+            call.resolve(["files": [], "failures": []])
             return
         }
 
+        let itemCount = results.count
+        var outcomes = Array<FileLoadOutcome?>(repeating: nil, count: itemCount)
+        let outcomesLock = NSLock()
         let group = DispatchGroup()
-        var files: [[String: Any]] = []
-        let filesLock = NSLock()
 
-        for result in results {
+        for (index, result) in results.enumerated() {
             group.enter()
 
             let itemProvider = result.itemProvider
+            let displayName = itemProvider.suggestedName ?? "unknown"
+            var finished = false
+            let finishLock = NSLock()
 
-            // Determine the UTType to load
+            func finish(_ outcome: FileLoadOutcome) {
+                finishLock.lock()
+                defer { finishLock.unlock() }
+                guard !finished else { return }
+                finished = true
+                outcomesLock.lock()
+                outcomes[index] = outcome
+                outcomesLock.unlock()
+                group.leave()
+            }
+
+            let timeoutWork = DispatchWorkItem {
+                let payload = PickFailureMapper.failurePayload(
+                    index: index,
+                    name: displayName,
+                    reason: .timeout,
+                    message: "Timed out after \(Int(PickFailureMapper.perItemTimeoutSeconds)) seconds"
+                )
+                finish(.failure(payload))
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(
+                deadline: .now() + PickFailureMapper.perItemTimeoutSeconds,
+                execute: timeoutWork
+            )
+
             let typeIdentifier: String
             if itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
                 typeIdentifier = UTType.movie.identifier
@@ -346,28 +394,41 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                 typeIdentifier = itemProvider.registeredTypeIdentifiers.first ?? UTType.data.identifier
             }
 
-            itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] url, _ in
-                guard let self = self, let url = url else {
-                    group.leave()
+            itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] url, error in
+                timeoutWork.cancel()
+
+                if let error {
+                    finish(.failure(PickFailureMapper.failurePayload(index: index, name: displayName, error: error)))
                     return
                 }
 
-                // Copy to temp directory to keep the file accessible
+                guard let self, let url else {
+                    finish(
+                        .failure(
+                            PickFailureMapper.failurePayload(
+                                index: index,
+                                name: displayName,
+                                reason: .transient,
+                                message: "No file URL returned for selected item"
+                            )
+                        )
+                    )
+                    return
+                }
+
                 let tempDir = FileManager.default.temporaryDirectory
                 let tempURL = tempDir.appendingPathComponent(UUID().uuidString + "_" + url.lastPathComponent)
 
                 do {
                     try FileManager.default.copyItem(at: url, to: tempURL)
-                    var fileInfo = self.getFileInfo(from: tempURL, readData: self.readData)
+                    var fileInfo = try self.getFileInfo(from: tempURL, readData: self.readData)
 
-                    // Get video duration if applicable
                     if let mimeType = fileInfo["mimeType"] as? String, mimeType.hasPrefix("video/") {
                         let asset = AVURLAsset(url: tempURL)
                         let duration = CMTimeGetSeconds(asset.duration)
                         if duration.isFinite {
                             fileInfo["duration"] = duration
                         }
-                        // Get video dimensions
                         if let track = asset.tracks(withMediaType: .video).first {
                             let size = track.naturalSize.applying(track.preferredTransform)
                             fileInfo["width"] = abs(Int(size.width))
@@ -375,19 +436,37 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                         }
                     }
 
-                    filesLock.lock()
-                    files.append(fileInfo)
-                    filesLock.unlock()
+                    finish(.file(fileInfo))
                 } catch {
-                    // Silently fail for individual files
+                    finish(.failure(PickFailureMapper.failurePayload(index: index, name: displayName, error: error)))
                 }
-                group.leave()
             }
         }
 
         group.notify(queue: .main) { [weak self] in
             self?.pendingCall = nil
-            call.resolve(["files": files])
+            var files: [[String: Any]] = []
+            var failures: [[String: Any]] = []
+            for index in 0 ..< itemCount {
+                guard let outcome = outcomes[index] else {
+                    failures.append(
+                        PickFailureMapper.failurePayload(
+                            index: index,
+                            name: results[index].itemProvider.suggestedName ?? "unknown",
+                            reason: .timeout,
+                            message: "Timed out after \(Int(PickFailureMapper.perItemTimeoutSeconds)) seconds"
+                        )
+                    )
+                    continue
+                }
+                switch outcome {
+                case let .file(fileInfo):
+                    files.append(fileInfo)
+                case let .failure(payload):
+                    failures.append(payload)
+                }
+            }
+            call.resolve(["files": files, "failures": failures])
         }
     }
 }
