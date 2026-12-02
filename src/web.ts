@@ -39,7 +39,7 @@ export class CapgoFilePickerWeb extends WebPlugin implements CapgoFilePickerPlug
       }
       pickedFiles.push(pickedFile);
     }
-    return { files: pickedFiles };
+    return { files: pickedFiles, failures: [] };
   }
 
   async pickImages(options?: PickMediaOptions): Promise<PickFilesResult> {
