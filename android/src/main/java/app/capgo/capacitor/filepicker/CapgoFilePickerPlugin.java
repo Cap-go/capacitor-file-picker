@@ -333,7 +333,7 @@ public class CapgoFilePickerPlugin extends Plugin {
             try {
                 for (int i = 0; i < uris.size(); i++) {
                     Uri uri = uris.get(i);
-                    String displayName = resolveDisplayName(uri);
+                    String fallbackName = fallbackDisplayName(uri);
                     Future<JSObject> future = executor.submit(() -> getFileInfo(uri, readData));
                     try {
                         JSObject fileInfo = future.get(PickFailureClassifier.PER_ITEM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -343,16 +343,16 @@ public class CapgoFilePickerPlugin extends Plugin {
                         failures.put(
                             PickFailureClassifier.buildFailure(
                                 i,
-                                displayName,
+                                fallbackName,
                                 new TimeoutException("Timed out after " + PickFailureClassifier.PER_ITEM_TIMEOUT_SECONDS + " seconds")
                             )
                         );
                     } catch (ExecutionException executionException) {
                         Throwable cause = executionException.getCause() != null ? executionException.getCause() : executionException;
-                        failures.put(PickFailureClassifier.buildFailure(i, displayName, cause));
+                        failures.put(PickFailureClassifier.buildFailure(i, fallbackName, cause));
                     } catch (InterruptedException interruptedException) {
                         Thread.currentThread().interrupt();
-                        failures.put(PickFailureClassifier.buildFailure(i, displayName, interruptedException));
+                        failures.put(PickFailureClassifier.buildFailure(i, fallbackName, interruptedException));
                     }
                 }
             } finally {
@@ -416,6 +416,12 @@ public class CapgoFilePickerPlugin extends Plugin {
     // MARK: - Helpers
 
     @NonNull
+    private String fallbackDisplayName(@NonNull Uri uri) {
+        String lastSegment = uri.getLastPathSegment();
+        return lastSegment != null ? lastSegment : "unknown";
+    }
+
+    @NonNull
     private String resolveDisplayName(@NonNull Uri uri) {
         try (
             Cursor cursor = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)
@@ -432,8 +438,7 @@ public class CapgoFilePickerPlugin extends Plugin {
         } catch (Exception e) {
             // Best-effort display name
         }
-        String lastSegment = uri.getLastPathSegment();
-        return lastSegment != null ? lastSegment : "unknown";
+        return fallbackDisplayName(uri);
     }
 
     @NonNull

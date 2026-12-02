@@ -359,19 +359,27 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
             let displayName = itemProvider.suggestedName ?? "unknown"
             var finished = false
             let finishLock = NSLock()
+            var timeoutWork: DispatchWorkItem!
 
             func finish(_ outcome: FileLoadOutcome) {
                 finishLock.lock()
                 defer { finishLock.unlock() }
                 guard !finished else { return }
                 finished = true
+                timeoutWork.cancel()
                 outcomesLock.lock()
                 outcomes[index] = outcome
                 outcomesLock.unlock()
                 group.leave()
             }
 
-            let timeoutWork = DispatchWorkItem {
+            func hasFinished() -> Bool {
+                finishLock.lock()
+                defer { finishLock.unlock() }
+                return finished
+            }
+
+            timeoutWork = DispatchWorkItem {
                 let payload = PickFailureMapper.failurePayload(
                     index: index,
                     name: displayName,
@@ -395,7 +403,9 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
             }
 
             itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { [weak self] url, error in
-                timeoutWork.cancel()
+                if hasFinished() {
+                    return
+                }
 
                 if let error {
                     finish(.failure(PickFailureMapper.failurePayload(index: index, name: displayName, error: error)))
@@ -416,12 +426,27 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     return
                 }
 
+                if hasFinished() {
+                    return
+                }
+
                 let tempDir = FileManager.default.temporaryDirectory
                 let tempURL = tempDir.appendingPathComponent(UUID().uuidString + "_" + url.lastPathComponent)
 
                 do {
                     try FileManager.default.copyItem(at: url, to: tempURL)
+
+                    if hasFinished() {
+                        try? FileManager.default.removeItem(at: tempURL)
+                        return
+                    }
+
                     var fileInfo = try self.getFileInfo(from: tempURL, readData: self.readData)
+
+                    if hasFinished() {
+                        try? FileManager.default.removeItem(at: tempURL)
+                        return
+                    }
 
                     if let mimeType = fileInfo["mimeType"] as? String, mimeType.hasPrefix("video/") {
                         let asset = AVURLAsset(url: tempURL)
@@ -436,8 +461,14 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                         }
                     }
 
+                    if hasFinished() {
+                        try? FileManager.default.removeItem(at: tempURL)
+                        return
+                    }
+
                     finish(.file(fileInfo))
                 } catch {
+                    try? FileManager.default.removeItem(at: tempURL)
                     finish(.failure(PickFailureMapper.failurePayload(index: index, name: displayName, error: error)))
                 }
             }
