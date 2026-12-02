@@ -17,6 +17,7 @@ import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -35,6 +36,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.json.JSONException;
 
 @CapacitorPlugin(
@@ -289,6 +296,7 @@ public class CapgoFilePickerPlugin extends Plugin {
                 notifyListeners("pickerDismissed", new JSObject());
                 JSObject ret = new JSObject();
                 ret.put("files", new JSArray());
+                ret.put("failures", new JSArray());
                 call.resolve(ret);
                 return;
             }
@@ -297,6 +305,7 @@ public class CapgoFilePickerPlugin extends Plugin {
             if (data == null) {
                 JSObject ret = new JSObject();
                 ret.put("files", new JSArray());
+                ret.put("failures", new JSArray());
                 call.resolve(ret);
                 return;
             }
@@ -319,15 +328,40 @@ public class CapgoFilePickerPlugin extends Plugin {
 
             boolean readData = call.getBoolean("readData", false);
             JSArray files = new JSArray();
-            for (Uri uri : uris) {
-                JSObject fileInfo = getFileInfo(uri, readData);
-                if (fileInfo != null) {
-                    files.put(fileInfo);
+            JSArray failures = new JSArray();
+            ExecutorService executor = Executors.newCachedThreadPool();
+            try {
+                for (int i = 0; i < uris.size(); i++) {
+                    Uri uri = uris.get(i);
+                    String fallbackName = fallbackDisplayName(uri);
+                    Future<JSObject> future = executor.submit(() -> getFileInfo(uri, readData));
+                    try {
+                        JSObject fileInfo = future.get(PickFailureClassifier.PER_ITEM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                        files.put(fileInfo);
+                    } catch (TimeoutException timeoutException) {
+                        future.cancel(true);
+                        failures.put(
+                            PickFailureClassifier.buildFailure(
+                                i,
+                                fallbackName,
+                                new TimeoutException("Timed out after " + PickFailureClassifier.PER_ITEM_TIMEOUT_SECONDS + " seconds")
+                            )
+                        );
+                    } catch (ExecutionException executionException) {
+                        Throwable cause = executionException.getCause() != null ? executionException.getCause() : executionException;
+                        failures.put(PickFailureClassifier.buildFailure(i, fallbackName, cause));
+                    } catch (InterruptedException interruptedException) {
+                        Thread.currentThread().interrupt();
+                        failures.put(PickFailureClassifier.buildFailure(i, fallbackName, interruptedException));
+                    }
                 }
+            } finally {
+                executor.shutdownNow();
             }
 
             JSObject ret = new JSObject();
             ret.put("files", files);
+            ret.put("failures", failures);
             call.resolve(ret);
         } finally {
             completeActivePickerLaunch();
@@ -381,107 +415,140 @@ public class CapgoFilePickerPlugin extends Plugin {
 
     // MARK: - Helpers
 
-    @Nullable
-    private JSObject getFileInfo(Uri uri, boolean readData) {
-        try {
-            JSObject result = new JSObject();
+    @NonNull
+    private String fallbackDisplayName(@NonNull Uri uri) {
+        String lastSegment = uri.getLastPathSegment();
+        return lastSegment != null ? lastSegment : "unknown";
+    }
 
-            // Get name and size from content resolver
-            try (Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
-
-                    if (nameIndex >= 0) {
-                        result.put("name", cursor.getString(nameIndex));
-                    }
-                    if (sizeIndex >= 0) {
-                        result.put("size", cursor.getLong(sizeIndex));
+    @NonNull
+    private String resolveDisplayName(@NonNull Uri uri) {
+        try (
+            Cursor cursor = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)
+        ) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (nameIndex >= 0) {
+                    String name = cursor.getString(nameIndex);
+                    if (name != null && !name.isEmpty()) {
+                        return name;
                     }
                 }
             }
-
-            // Get MIME type
-            String mimeType = getContext().getContentResolver().getType(uri);
-            result.put("mimeType", mimeType != null ? mimeType : "application/octet-stream");
-
-            // Get path
-            String path = getPathFromUri(uri);
-            result.put("path", path != null ? path : uri.toString());
-
-            // Get modified date
-            Long modifiedAt = getModifiedAt(uri);
-            if (modifiedAt != null) {
-                result.put("modifiedAt", modifiedAt);
-            }
-
-            // Get dimensions for images
-            if (mimeType != null && mimeType.startsWith("image/")) {
-                try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
-                    BitmapFactory.Options options = new BitmapFactory.Options();
-                    options.inJustDecodeBounds = true;
-                    BitmapFactory.decodeStream(is, null, options);
-                    result.put("width", options.outWidth);
-                    result.put("height", options.outHeight);
-                } catch (Exception e) {
-                    // Ignore dimension errors
-                }
-            }
-
-            // Get dimensions and duration for videos
-            if (mimeType != null && mimeType.startsWith("video/")) {
-                try {
-                    MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-                    retriever.setDataSource(getContext(), uri);
-
-                    String width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
-                    String height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
-                    String duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-                    String rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-
-                    int w = width != null ? Integer.parseInt(width) : 0;
-                    int h = height != null ? Integer.parseInt(height) : 0;
-                    int rot = rotation != null ? Integer.parseInt(rotation) : 0;
-
-                    // Swap dimensions if rotated 90 or 270 degrees
-                    if (rot == 90 || rot == 270) {
-                        result.put("width", h);
-                        result.put("height", w);
-                    } else {
-                        result.put("width", w);
-                        result.put("height", h);
-                    }
-
-                    if (duration != null) {
-                        result.put("duration", Long.parseLong(duration) / 1000.0);
-                    }
-
-                    retriever.release();
-                } catch (Exception e) {
-                    // Ignore metadata errors
-                }
-            }
-
-            if (readData) {
-                try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
-                    if (is != null) {
-                        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-                        byte[] data = new byte[8192];
-                        int length;
-                        while ((length = is.read(data)) != -1) {
-                            buffer.write(data, 0, length);
-                        }
-                        result.put("data", Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP));
-                    }
-                } catch (Exception e) {
-                    // Ignore data read errors
-                }
-            }
-
-            return result;
         } catch (Exception e) {
-            return null;
+            // Best-effort display name
         }
+        return fallbackDisplayName(uri);
+    }
+
+    @NonNull
+    private JSObject getFileInfo(Uri uri, boolean readData) throws Exception {
+        JSObject result = new JSObject();
+
+        // Get name and size from content resolver
+        try (Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
+
+                if (nameIndex >= 0) {
+                    result.put("name", cursor.getString(nameIndex));
+                }
+                if (sizeIndex >= 0) {
+                    result.put("size", cursor.getLong(sizeIndex));
+                }
+            }
+        }
+
+        // Get MIME type
+        String mimeType = getContext().getContentResolver().getType(uri);
+        result.put("mimeType", mimeType != null ? mimeType : "application/octet-stream");
+
+        // Get path
+        String path = getPathFromUri(uri);
+        result.put("path", path != null ? path : uri.toString());
+
+        // Get modified date
+        Long modifiedAt = getModifiedAt(uri);
+        if (modifiedAt != null) {
+            result.put("modifiedAt", modifiedAt);
+        }
+
+        // Get dimensions for images
+        if (mimeType != null && mimeType.startsWith("image/")) {
+            try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inJustDecodeBounds = true;
+                BitmapFactory.decodeStream(is, null, options);
+                result.put("width", options.outWidth);
+                result.put("height", options.outHeight);
+            } catch (Exception e) {
+                // Ignore dimension errors
+            }
+        }
+
+        // Get dimensions and duration for videos
+        if (mimeType != null && mimeType.startsWith("video/")) {
+            try {
+                MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                retriever.setDataSource(getContext(), uri);
+
+                String width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+                String height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+                String duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                String rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+
+                int w = width != null ? Integer.parseInt(width) : 0;
+                int h = height != null ? Integer.parseInt(height) : 0;
+                int rot = rotation != null ? Integer.parseInt(rotation) : 0;
+
+                // Swap dimensions if rotated 90 or 270 degrees
+                if (rot == 90 || rot == 270) {
+                    result.put("width", h);
+                    result.put("height", w);
+                } else {
+                    result.put("width", w);
+                    result.put("height", h);
+                }
+
+                if (duration != null) {
+                    result.put("duration", Long.parseLong(duration) / 1000.0);
+                }
+
+                retriever.release();
+            } catch (Exception e) {
+                // Ignore metadata errors
+            }
+        }
+
+        if (readData) {
+            try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+                if (is != null) {
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                    byte[] data = new byte[8192];
+                    int length;
+                    while ((length = is.read(data)) != -1) {
+                        buffer.write(data, 0, length);
+                    }
+                    result.put("data", Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP));
+                }
+            } catch (Exception e) {
+                // Ignore data read errors
+            }
+        }
+
+        if (!result.has("name")) {
+            result.put("name", resolveDisplayName(uri));
+        }
+        if (!result.has("size")) {
+            try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+                if (is == null) {
+                    throw new java.io.FileNotFoundException("Content provider returned no stream");
+                }
+            }
+        }
+
+        return result;
     }
 
     @Nullable

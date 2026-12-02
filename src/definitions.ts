@@ -136,13 +136,46 @@ export interface PickedFile {
 }
 
 /**
+ * Why an individual pick item could not be loaded.
+ *
+ * @since 9.1.0
+ */
+export type PickFailureReason = 'gone' | 'denied' | 'transient' | 'timeout';
+
+/**
+ * A selected item that could not be loaded into {@link PickFilesResult.files}.
+ *
+ * @since 9.1.0
+ */
+export interface PickFailure {
+  /** Zero-based index of the item in the user's selection. */
+  index: number;
+  /** Display name when known, otherwise a best-effort identifier. */
+  name: string;
+  /** Classified failure reason. */
+  reason: PickFailureReason;
+  /** Human-readable detail from the platform. */
+  message: string;
+}
+
+/**
  * Result of picking files.
+ *
+ * Each selected item appears in exactly one of `files` or `failures`.
+ * Successful `files` entries keep selection order (failed indexes are omitted).
+ * Native pickers use a per-item load timeout of 120 seconds; unfinished items
+ * are reported with `reason: 'timeout'`.
  *
  * @since 8.0.0
  */
 export interface PickFilesResult {
   /** Array of picked files */
   files: PickedFile[];
+  /**
+   * Items the user selected but the platform could not deliver.
+   * @since 9.1.0
+   */
+  failures: PickFailure[];
 }
 
 /**
