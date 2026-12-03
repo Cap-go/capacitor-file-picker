@@ -287,44 +287,97 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func loadProviderTemporaryFile(
+    private func loadProviderStableFile(
         itemProvider: NSItemProvider,
         typeIdentifier: String,
         deadline: Date
     ) -> Result<URL, Error> {
         let semaphore = DispatchSemaphore(value: 0)
-        var temporaryURL: URL?
-        var loadError: Error?
+        let stateLock = NSLock()
+        var waiterFinished = false
+        var loadResult: Result<URL, Error>?
 
         itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { url, error in
-            if let error = error {
-                loadError = error
-            } else if let url = url {
-                temporaryURL = url
-            } else {
-                loadError = PickLoadError.missingFile
+            var discardStable: URL?
+            defer {
+                if let discardStable = discardStable {
+                    self.removeTemporaryCopy(at: discardStable)
+                }
+                stateLock.lock()
+                let shouldSignal = !waiterFinished
+                stateLock.unlock()
+                if shouldSignal {
+                    semaphore.signal()
+                }
             }
-            semaphore.signal()
+
+            stateLock.lock()
+            let lateCallback = waiterFinished
+            stateLock.unlock()
+
+            if lateCallback {
+                return
+            }
+
+            if Date() > deadline {
+                loadResult = .failure(PickLoadError.timeout)
+                return
+            }
+
+            if let error = error {
+                loadResult = .failure(error)
+                return
+            }
+
+            guard let providerURL = url else {
+                loadResult = .failure(PickLoadError.missingFile)
+                return
+            }
+
+            do {
+                try self.assertBeforeDeadline(deadline)
+                let stableURL = try self.stableCopyURL(from: providerURL)
+                try self.assertBeforeDeadline(deadline)
+
+                stateLock.lock()
+                let timedOutWhileCopying = waiterFinished
+                stateLock.unlock()
+
+                if timedOutWhileCopying {
+                    discardStable = stableURL
+                    return
+                }
+
+                loadResult = .success(stableURL)
+            } catch {
+                loadResult = .failure(error)
+            }
         }
 
         let remaining = deadline.timeIntervalSinceNow
         if remaining <= 0 {
+            stateLock.lock()
+            waiterFinished = true
+            stateLock.unlock()
             return .failure(PickLoadError.timeout)
         }
 
         if semaphore.wait(timeout: .now() + remaining) == .timedOut {
+            stateLock.lock()
+            waiterFinished = true
+            stateLock.unlock()
             return .failure(PickLoadError.timeout)
         }
 
-        if let loadError = loadError {
-            return .failure(loadError)
+        stateLock.lock()
+        waiterFinished = true
+        stateLock.unlock()
+
+        if let loadResult = loadResult {
+            return loadResult
         }
 
-        guard let temporaryURL = temporaryURL else {
-            return .failure(PickLoadError.missingFile)
-        }
-
-        return .success(temporaryURL)
+        return .failure(PickLoadError.missingFile)
     }
 
     private func removeTemporaryCopy(at url: URL) {
@@ -467,7 +520,7 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                 guard let self = self else { return }
 
                 let deadline = Date().addingTimeInterval(itemTimeout)
-                let providerResult = self.loadProviderTemporaryFile(
+                let providerResult = self.loadProviderStableFile(
                     itemProvider: itemProvider,
                     typeIdentifier: typeIdentifier,
                     deadline: deadline
@@ -486,24 +539,18 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     )
                     lock.unlock()
                     return
-                case .success(let providerURL):
-                    var stableURL: URL?
+                case .success(let stableURL):
                     do {
                         try self.assertBeforeDeadline(deadline)
-                        let copiedURL = try self.stableCopyURL(from: providerURL)
-                        stableURL = copiedURL
+                        var fileInfo = try self.getFileInfo(from: stableURL, readData: shouldReadData, displayName: displayName)
                         try self.assertBeforeDeadline(deadline)
-                        var fileInfo = try self.getFileInfo(from: copiedURL, readData: shouldReadData, displayName: displayName)
-                        try self.assertBeforeDeadline(deadline)
-                        self.enrichVideoMetadata(fileInfo: &fileInfo, from: copiedURL)
+                        self.enrichVideoMetadata(fileInfo: &fileInfo, from: stableURL)
                         try self.assertBeforeDeadline(deadline)
                         lock.lock()
                         orderedSlots[index] = fileInfo
                         lock.unlock()
                     } catch {
-                        if let stableURL = stableURL {
-                            self.removeTemporaryCopy(at: stableURL)
-                        }
+                        self.removeTemporaryCopy(at: stableURL)
                         lock.lock()
                         failures.append(
                             PickFailureSupport.failurePayload(
