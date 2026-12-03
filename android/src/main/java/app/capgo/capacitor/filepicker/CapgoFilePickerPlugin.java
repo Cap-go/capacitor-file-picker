@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONException;
 
@@ -314,7 +315,7 @@ public class CapgoFilePickerPlugin extends Plugin {
         }
 
         boolean readData = call.getBoolean("readData", false);
-        int copyTimeoutMs = call.getInt("copyTimeoutMs", PickedFileLoader.DEFAULT_COPY_TIMEOUT_MS);
+        int copyTimeoutMs = PickedFileLoader.normalizeCopyTimeoutMs(call.getInt("copyTimeoutMs", PickedFileLoader.DEFAULT_COPY_TIMEOUT_MS));
 
         if (uris.isEmpty()) {
             JSObject ret = new JSObject();
@@ -327,7 +328,8 @@ public class CapgoFilePickerPlugin extends Plugin {
 
         List<Uri> urisToLoad = uris;
         PluginCall resolveCall = call;
-        Executors.newSingleThreadExecutor().execute(() -> {
+        ExecutorService pickerExecutor = Executors.newSingleThreadExecutor();
+        pickerExecutor.execute(() -> {
             PickedFileLoader.LoadResult loaded = PickedFileLoader.loadAll(getContext(), urisToLoad, readData, copyTimeoutMs);
             JSObject ret = new JSObject();
             ret.put("files", loaded.files);
@@ -337,6 +339,7 @@ public class CapgoFilePickerPlugin extends Plugin {
                 completeActivePickerLaunch();
             });
         });
+        pickerExecutor.shutdown();
     }
 
     @ActivityCallback

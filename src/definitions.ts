@@ -25,8 +25,9 @@ export interface PickFilesOptions {
    */
   readData?: boolean;
   /**
-   * Maximum time in milliseconds to wait for each picked item to be copied or loaded.
+   * Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms.
    * Items that exceed this limit are reported in `failures` with reason `timeout`.
+   * Web uses the browser file input and does not enforce this timeout.
    * @default 180000
    */
   copyTimeoutMs?: number;
@@ -64,8 +65,9 @@ export interface PickMediaOptions {
    */
   ordered?: boolean;
   /**
-   * Maximum time in milliseconds to wait for each picked item to be copied or loaded.
+   * Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms.
    * Items that exceed this limit are reported in `failures` with reason `timeout`.
+   * Web does not enforce this timeout.
    * @default 180000
    */
   copyTimeoutMs?: number;

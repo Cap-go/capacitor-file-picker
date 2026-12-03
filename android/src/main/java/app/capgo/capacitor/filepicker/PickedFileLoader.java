@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.webkit.MimeTypeMap;
@@ -35,11 +36,16 @@ import java.util.concurrent.TimeoutException;
 final class PickedFileLoader {
 
     static final int DEFAULT_COPY_TIMEOUT_MS = 180_000;
-
+    static final int MAX_COPY_TIMEOUT_MS = 600_000;
     private static final String CACHE_DIR_NAME = "capgo_file_picker";
     private static final int COPY_BUFFER_SIZE = 8192;
 
     private PickedFileLoader() {}
+
+    static int normalizeCopyTimeoutMs(int copyTimeoutMs) {
+        int timeout = copyTimeoutMs > 0 ? copyTimeoutMs : DEFAULT_COPY_TIMEOUT_MS;
+        return Math.min(timeout, MAX_COPY_TIMEOUT_MS);
+    }
 
     static final class LoadResult {
 
@@ -53,13 +59,15 @@ final class PickedFileLoader {
     }
 
     static LoadResult loadAll(Context context, List<Uri> uris, boolean readData, int copyTimeoutMs) {
-        int timeout = copyTimeoutMs > 0 ? copyTimeoutMs : DEFAULT_COPY_TIMEOUT_MS;
+        int timeout = normalizeCopyTimeoutMs(copyTimeoutMs);
         int count = uris.size();
         JSObject[] filesByIndex = new JSObject[count];
         List<JSObject> failures = new ArrayList<>();
         ExecutorService executor = Executors.newFixedThreadPool(Math.min(4, Math.max(1, count)));
 
         try {
+            ensurePickerCacheDir(context);
+
             List<Future<ItemLoadOutcome>> futures = new ArrayList<>(count);
             for (int index = 0; index < count; index++) {
                 final int itemIndex = index;
@@ -87,20 +95,18 @@ final class PickedFileLoader {
                     }
                 } catch (TimeoutException e) {
                     future.cancel(true);
-                    Uri uri = uris.get(index);
-                    String name = queryDisplayName(context, uri);
-                    failures.add(buildFailure(index, name, "timeout", "Timed out while loading the selected file"));
+                    failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
                 } catch (ExecutionException e) {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    Uri uri = uris.get(index);
-                    String name = queryDisplayName(context, uri);
-                    failures.add(buildFailure(index, name, classifyReason(cause), cause.getMessage()));
+                    failures.add(buildFailure(index, "", classifyReason(cause), safeMessage(cause)));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    Uri uri = uris.get(index);
-                    String name = queryDisplayName(context, uri);
-                    failures.add(buildFailure(index, name, "transient", "Interrupted while loading the selected file"));
+                    failures.add(buildFailure(index, "", "transient", "Interrupted while loading the selected file"));
                 }
+            }
+        } catch (IOException e) {
+            for (int index = 0; index < count; index++) {
+                failures.add(buildFailure(index, "", "transient", e.getMessage()));
             }
         } finally {
             executor.shutdownNow();
@@ -141,14 +147,18 @@ final class PickedFileLoader {
             displayName = "file";
         }
         long deadline = SystemClock.elapsedRealtime() + copyTimeoutMs;
+        File localFile = null;
 
         try {
-            File localFile = copyUriToCache(context, uri, displayName, deadline);
-            JSObject file = buildFileInfo(context, localFile, displayName, readData, deadline);
+            localFile = copyUriToCache(context, uri, displayName, deadline);
+            JSObject file = buildFileInfo(context, localFile, displayName, readData, deadline, uri);
+            checkDeadline(deadline);
             return new ItemLoadOutcome(file, null);
         } catch (TimeoutException e) {
+            deleteQuietly(localFile);
             return new ItemLoadOutcome(null, buildFailure(index, displayName, "timeout", e.getMessage()));
         } catch (Exception e) {
+            deleteQuietly(localFile);
             return new ItemLoadOutcome(null, buildFailure(index, displayName, classifyReason(e), safeMessage(e)));
         }
     }
@@ -183,6 +193,13 @@ final class PickedFileLoader {
         return error.getClass().getSimpleName();
     }
 
+    private static void ensurePickerCacheDir(Context context) throws IOException {
+        File cacheDir = new File(context.getCacheDir(), CACHE_DIR_NAME);
+        if (!cacheDir.exists() && !cacheDir.mkdirs() && !cacheDir.isDirectory()) {
+            throw new IOException("Failed to create picker cache directory");
+        }
+    }
+
     @Nullable
     private static String queryDisplayName(Context context, Uri uri) {
         try (Cursor cursor = context.getContentResolver().query(uri, null, null, null, null)) {
@@ -198,31 +215,66 @@ final class PickedFileLoader {
         return null;
     }
 
+    @Nullable
+    private static Long queryModifiedAt(Context context, Uri uri) {
+        try {
+            String[] projection = { MediaStore.MediaColumns.DATE_MODIFIED };
+            try (Cursor cursor = context.getContentResolver().query(uri, projection, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int columnIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+                    if (columnIndex >= 0) {
+                        return cursor.getLong(columnIndex) * 1000L;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return null;
+    }
+
     private static File copyUriToCache(Context context, Uri uri, String displayName, long deadline) throws IOException, TimeoutException {
         File cacheDir = new File(context.getCacheDir(), CACHE_DIR_NAME);
-        if (!cacheDir.exists() && !cacheDir.mkdirs()) {
+        if (!cacheDir.exists() && !cacheDir.mkdirs() && !cacheDir.isDirectory()) {
             throw new IOException("Failed to create picker cache directory");
         }
 
         File dest = uniqueCacheFile(cacheDir, displayName);
-        try (InputStream in = context.getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(dest)) {
+        boolean success = false;
+        try {
+            InputStream in;
+            try {
+                in = context.getContentResolver().openInputStream(uri);
+            } catch (FileNotFoundException e) {
+                throw e;
+            }
             if (in == null) {
                 throw new FileNotFoundException("Content provider returned no stream");
             }
-            byte[] buffer = new byte[COPY_BUFFER_SIZE];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                checkDeadline(deadline);
-                out.write(buffer, 0, read);
+
+            try (InputStream input = in; OutputStream out = openCacheOutputStream(dest)) {
+                byte[] buffer = new byte[COPY_BUFFER_SIZE];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    checkDeadline(deadline);
+                    out.write(buffer, 0, read);
+                }
             }
-        } catch (FileNotFoundException e) {
-            if (dest.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                dest.delete();
+            success = true;
+            return dest;
+        } finally {
+            if (!success) {
+                deleteQuietly(dest);
             }
-            throw e;
         }
-        return dest;
+    }
+
+    private static OutputStream openCacheOutputStream(File dest) throws IOException {
+        try {
+            return new FileOutputStream(dest);
+        } catch (FileNotFoundException e) {
+            throw new IOException("Failed to write picker cache file", e);
+        }
     }
 
     private static File uniqueCacheFile(File cacheDir, String displayName) {
@@ -238,18 +290,31 @@ final class PickedFileLoader {
         }
     }
 
-    private static JSObject buildFileInfo(Context context, File localFile, String displayName, boolean readData, long deadline)
-        throws IOException, TimeoutException {
+    private static void deleteQuietly(@Nullable File file) {
+        if (file != null && file.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
+    }
+
+    private static JSObject buildFileInfo(
+        Context context,
+        File localFile,
+        String displayName,
+        boolean readData,
+        long deadline,
+        Uri sourceUri
+    ) throws IOException, TimeoutException {
         JSObject result = new JSObject();
         result.put("name", displayName);
         result.put("path", localFile.getAbsolutePath());
         result.put("size", localFile.length());
 
-        String mimeType = guessMimeType(context, localFile, displayName);
+        String mimeType = resolveMimeType(context, sourceUri, displayName);
         result.put("mimeType", mimeType);
 
-        long modifiedAt = localFile.lastModified();
-        if (modifiedAt > 0) {
+        Long modifiedAt = queryModifiedAt(context, sourceUri);
+        if (modifiedAt != null) {
             result.put("modifiedAt", modifiedAt);
         }
 
@@ -309,18 +374,18 @@ final class PickedFileLoader {
             }
         }
 
+        checkDeadline(deadline);
         return result;
     }
 
-    private static String guessMimeType(Context context, File localFile, String displayName) {
-        String fromResolver = null;
+    private static String resolveMimeType(Context context, Uri sourceUri, String displayName) {
         try {
-            fromResolver = context.getContentResolver().getType(Uri.fromFile(localFile));
+            String fromResolver = context.getContentResolver().getType(sourceUri);
+            if (fromResolver != null) {
+                return fromResolver;
+            }
         } catch (Exception ignored) {
             // fall through
-        }
-        if (fromResolver != null) {
-            return fromResolver;
         }
 
         String extension = MimeTypeMap.getFileExtensionFromUrl(displayName);

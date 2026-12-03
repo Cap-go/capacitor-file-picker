@@ -8,6 +8,15 @@ enum PickLoadError: Error {
 
 enum PickFailureSupport {
     static let defaultCopyTimeoutMs = 180_000
+    static let maxCopyTimeoutMs = 600_000
+
+    static func normalizeCopyTimeout(_ value: Int?) -> Int {
+        let raw = value ?? defaultCopyTimeoutMs
+        if raw <= 0 {
+            return defaultCopyTimeoutMs
+        }
+        return min(raw, maxCopyTimeoutMs)
+    }
 
     static func failurePayload(index: Int, name: String, reason: String, message: String) -> [String: Any] {
         return [

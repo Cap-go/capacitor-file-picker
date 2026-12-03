@@ -426,12 +426,12 @@ A picked item that could not be loaded.
 
 Options for picking files.
 
-| Prop                | Type                  | Description                                                                                                                                                      | Default             |
-| ------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| **`types`**         | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc']              |                     |
-| **`limit`**         | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default).                                                                                      | <code>0</code>      |
-| **`readData`**      | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                      | <code>false</code>  |
-| **`copyTimeoutMs`** | <code>number</code>   | Maximum time in milliseconds to wait for each picked item to be copied or loaded. Items that exceed this limit are reported in `failures` with reason `timeout`. | <code>180000</code> |
+| Prop                | Type                  | Description                                                                                                                                                                                                                                             | Default             |
+| ------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| **`types`**         | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc']                                                                                                     |                     |
+| **`limit`**         | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default).                                                                                                                                                                             | <code>0</code>      |
+| **`readData`**      | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                                                             | <code>false</code>  |
+| **`copyTimeoutMs`** | <code>number</code>   | Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms. Items that exceed this limit are reported in `failures` with reason `timeout`. Web uses the browser file input and does not enforce this timeout. | <code>180000</code> |
 
 
 #### PickMediaOptions
@@ -444,7 +444,7 @@ Options for picking media (images/videos).
 | **`readData`**        | <code>boolean</code> | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                                                                                                                                           | <code>false</code>  |
 | **`skipTranscoding`** | <code>boolean</code> | iOS only: Skip transcoding of videos.                                                                                                                                                                                                                                                                                                 | <code>false</code>  |
 | **`ordered`**         | <code>boolean</code> | iOS 15+ only: Show ordered selection badges.                                                                                                                                                                                                                                                                                          | <code>false</code>  |
-| **`copyTimeoutMs`**   | <code>number</code>  | Maximum time in milliseconds to wait for each picked item to be copied or loaded. Items that exceed this limit are reported in `failures` with reason `timeout`.                                                                                                                                                                      | <code>180000</code> |
+| **`copyTimeoutMs`**   | <code>number</code>  | Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms. Items that exceed this limit are reported in `failures` with reason `timeout`. Web does not enforce this timeout.                                                                                                               | <code>180000</code> |
 
 
 #### PickDirectoryResult
