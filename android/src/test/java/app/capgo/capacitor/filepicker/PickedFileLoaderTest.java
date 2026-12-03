@@ -28,7 +28,7 @@ public class PickedFileLoaderTest {
     @Test
     public void loadAll_missingSource_reportsGone() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
-        Uri uri = Uri.parse("content://app.capgo.capacitor.filepicker.test/missing");
+        Uri uri = Uri.fromFile(new File(context.getCacheDir(), "capgo_picker_missing_source.bin"));
 
         PickedFileLoader.LoadResult result = PickedFileLoader.loadAll(context, Collections.singletonList(uri), false, 5_000);
 
