@@ -5,7 +5,6 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.net.Uri;
-import androidx.test.core.app.ApplicationProvider;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -13,6 +12,7 @@ import java.util.Collections;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 
 @RunWith(RobolectricTestRunner.class)
 public class PickedFileLoaderTest {
@@ -27,7 +27,7 @@ public class PickedFileLoaderTest {
 
     @Test
     public void loadAll_missingSource_reportsGone() {
-        Context context = ApplicationProvider.getApplicationContext();
+        Context context = RuntimeEnvironment.getApplication();
         Uri uri = Uri.parse("content://app.capgo.capacitor.filepicker.test/missing");
 
         PickedFileLoader.LoadResult result = PickedFileLoader.loadAll(context, Collections.singletonList(uri), false, 5_000);
@@ -39,7 +39,7 @@ public class PickedFileLoaderTest {
 
     @Test
     public void loadAll_unwritableCache_reportsTransient() throws IOException {
-        Context context = ApplicationProvider.getApplicationContext();
+        Context context = RuntimeEnvironment.getApplication();
         File cacheRoot = context.getCacheDir();
         File pickerCache = new File(cacheRoot, "capgo_file_picker");
         if (pickerCache.exists()) {
