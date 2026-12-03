@@ -386,9 +386,10 @@ Get the native Capacitor plugin version.
 
 Result of picking files.
 
-| Prop        | Type                      | Description           |
-| ----------- | ------------------------- | --------------------- |
-| **`files`** | <code>PickedFile[]</code> | Array of picked files |
+| Prop           | Type                       | Description                                                                                                                          |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **`files`**    | <code>PickedFile[]</code>  | Array of picked files                                                                                                                |
+| **`failures`** | <code>PickFailure[]</code> | Items the user selected but could not be loaded. Omitted when empty on web for backwards compatibility; native platforms include it. |
 
 
 #### PickedFile
@@ -409,27 +410,41 @@ Represents a picked file.
 | **`modifiedAt`** | <code>number</code> | Last modified timestamp in milliseconds                                 |
 
 
+#### PickFailure
+
+A picked item that could not be loaded.
+
+| Prop          | Type                                                            | Description                                    |
+| ------------- | --------------------------------------------------------------- | ---------------------------------------------- |
+| **`index`**   | <code>number</code>                                             | Zero-based index in the user's selection order |
+| **`name`**    | <code>string</code>                                             | Display name when known                        |
+| **`reason`**  | <code><a href="#pickfailurereason">PickFailureReason</a></code> |                                                |
+| **`message`** | <code>string</code>                                             | Human-readable detail                          |
+
+
 #### PickFilesOptions
 
 Options for picking files.
 
-| Prop           | Type                  | Description                                                                                                                                         | Default            |
-| -------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| **`types`**    | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc'] |                    |
-| **`limit`**    | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default).                                                                         | <code>0</code>     |
-| **`readData`** | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                         | <code>false</code> |
+| Prop                | Type                  | Description                                                                                                                                                                                                                                             | Default             |
+| ------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| **`types`**         | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc']                                                                                                     |                     |
+| **`limit`**         | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default).                                                                                                                                                                             | <code>0</code>      |
+| **`readData`**      | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                                                             | <code>false</code>  |
+| **`copyTimeoutMs`** | <code>number</code>   | Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms. Items that exceed this limit are reported in `failures` with reason `timeout`. Web uses the browser file input and does not enforce this timeout. | <code>180000</code> |
 
 
 #### PickMediaOptions
 
 Options for picking media (images/videos).
 
-| Prop                  | Type                 | Description                                                                                                                                                                                                                                                                                                                           | Default            |
-| --------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| **`limit`**           | <code>number</code>  | Maximum number of files to pick. Set to 0 for unlimited (platform default). On Android, when the system photo picker is available, the platform enforces this limit (capped by the device maximum). On older Android versions the picker may not enforce the limit; the plugin truncates the returned list to this value when needed. | <code>0</code>     |
-| **`readData`**        | <code>boolean</code> | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                                                                                                                                           | <code>false</code> |
-| **`skipTranscoding`** | <code>boolean</code> | iOS only: Skip transcoding of videos.                                                                                                                                                                                                                                                                                                 | <code>false</code> |
-| **`ordered`**         | <code>boolean</code> | iOS 15+ only: Show ordered selection badges.                                                                                                                                                                                                                                                                                          | <code>false</code> |
+| Prop                  | Type                 | Description                                                                                                                                                                                                                                                                                                                           | Default             |
+| --------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| **`limit`**           | <code>number</code>  | Maximum number of files to pick. Set to 0 for unlimited (platform default). On Android, when the system photo picker is available, the platform enforces this limit (capped by the device maximum). On older Android versions the picker may not enforce the limit; the plugin truncates the returned list to this value when needed. | <code>0</code>      |
+| **`readData`**        | <code>boolean</code> | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                                                                                                                                           | <code>false</code>  |
+| **`skipTranscoding`** | <code>boolean</code> | iOS only: Skip transcoding of videos.                                                                                                                                                                                                                                                                                                 | <code>false</code>  |
+| **`ordered`**         | <code>boolean</code> | iOS 15+ only: Show ordered selection badges.                                                                                                                                                                                                                                                                                          | <code>false</code>  |
+| **`copyTimeoutMs`**   | <code>number</code>  | Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms. Items that exceed this limit are reported in `failures` with reason `timeout`. Web does not enforce this timeout.                                                                                                               | <code>180000</code> |
 
 
 #### PickDirectoryResult
@@ -489,6 +504,13 @@ Permission status for file access.
 
 
 ### Type Aliases
+
+
+#### PickFailureReason
+
+Reason a picked item could not be loaded.
+
+<code>'gone' | 'denied' | 'transient' | 'timeout'</code>
 
 
 #### PermissionState

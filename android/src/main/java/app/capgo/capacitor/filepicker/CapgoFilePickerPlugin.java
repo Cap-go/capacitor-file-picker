@@ -5,16 +5,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
-import android.database.Cursor;
-import android.graphics.BitmapFactory;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
-import android.provider.DocumentsContract;
 import android.provider.MediaStore;
-import android.provider.OpenableColumns;
-import android.util.Base64;
 import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.Nullable;
@@ -27,7 +20,6 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -35,6 +27,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONException;
 
 @CapacitorPlugin(
@@ -284,54 +278,68 @@ public class CapgoFilePickerPlugin extends Plugin {
             return;
         }
 
-        try {
-            if (result.getResultCode() != Activity.RESULT_OK) {
-                notifyListeners("pickerDismissed", new JSObject());
-                JSObject ret = new JSObject();
-                ret.put("files", new JSArray());
-                call.resolve(ret);
-                return;
-            }
-
-            Intent data = result.getData();
-            if (data == null) {
-                JSObject ret = new JSObject();
-                ret.put("files", new JSArray());
-                call.resolve(ret);
-                return;
-            }
-
-            List<Uri> uris = new ArrayList<>();
-
-            ClipData clipData = data.getClipData();
-            if (clipData != null) {
-                for (int i = 0; i < clipData.getItemCount(); i++) {
-                    uris.add(clipData.getItemAt(i).getUri());
-                }
-            } else if (data.getData() != null) {
-                uris.add(data.getData());
-            }
-
-            if (truncateResultsToLimit) {
-                int limit = call.getInt("limit", 0);
-                uris = MediaPickerIntents.truncateUris(uris, limit);
-            }
-
-            boolean readData = call.getBoolean("readData", false);
-            JSArray files = new JSArray();
-            for (Uri uri : uris) {
-                JSObject fileInfo = getFileInfo(uri, readData);
-                if (fileInfo != null) {
-                    files.put(fileInfo);
-                }
-            }
-
+        if (result.getResultCode() != Activity.RESULT_OK) {
+            notifyListeners("pickerDismissed", new JSObject());
             JSObject ret = new JSObject();
-            ret.put("files", files);
+            ret.put("files", new JSArray());
+            ret.put("failures", new JSArray());
             call.resolve(ret);
-        } finally {
             completeActivePickerLaunch();
+            return;
         }
+
+        Intent data = result.getData();
+        if (data == null) {
+            JSObject ret = new JSObject();
+            ret.put("files", new JSArray());
+            ret.put("failures", new JSArray());
+            call.resolve(ret);
+            completeActivePickerLaunch();
+            return;
+        }
+
+        List<Uri> uris = new ArrayList<>();
+
+        ClipData clipData = data.getClipData();
+        if (clipData != null) {
+            for (int i = 0; i < clipData.getItemCount(); i++) {
+                uris.add(clipData.getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+
+        if (truncateResultsToLimit) {
+            int limit = call.getInt("limit", 0);
+            uris = MediaPickerIntents.truncateUris(uris, limit);
+        }
+
+        boolean readData = call.getBoolean("readData", false);
+        int copyTimeoutMs = PickedFileLoader.normalizeCopyTimeoutMs(call.getInt("copyTimeoutMs", PickedFileLoader.DEFAULT_COPY_TIMEOUT_MS));
+
+        if (uris.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("files", new JSArray());
+            ret.put("failures", new JSArray());
+            call.resolve(ret);
+            completeActivePickerLaunch();
+            return;
+        }
+
+        List<Uri> urisToLoad = uris;
+        PluginCall resolveCall = call;
+        ExecutorService pickerExecutor = Executors.newSingleThreadExecutor();
+        pickerExecutor.execute(() -> {
+            PickedFileLoader.LoadResult loaded = PickedFileLoader.loadAll(getContext(), urisToLoad, readData, copyTimeoutMs);
+            JSObject ret = new JSObject();
+            ret.put("files", loaded.files);
+            ret.put("failures", loaded.failures);
+            bridge.executeOnMainThread(() -> {
+                resolveCall.resolve(ret);
+                completeActivePickerLaunch();
+            });
+        });
+        pickerExecutor.shutdown();
     }
 
     @ActivityCallback
@@ -382,109 +390,6 @@ public class CapgoFilePickerPlugin extends Plugin {
     // MARK: - Helpers
 
     @Nullable
-    private JSObject getFileInfo(Uri uri, boolean readData) {
-        try {
-            JSObject result = new JSObject();
-
-            // Get name and size from content resolver
-            try (Cursor cursor = getContext().getContentResolver().query(uri, null, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
-
-                    if (nameIndex >= 0) {
-                        result.put("name", cursor.getString(nameIndex));
-                    }
-                    if (sizeIndex >= 0) {
-                        result.put("size", cursor.getLong(sizeIndex));
-                    }
-                }
-            }
-
-            // Get MIME type
-            String mimeType = getContext().getContentResolver().getType(uri);
-            result.put("mimeType", mimeType != null ? mimeType : "application/octet-stream");
-
-            // Get path
-            String path = getPathFromUri(uri);
-            result.put("path", path != null ? path : uri.toString());
-
-            // Get modified date
-            Long modifiedAt = getModifiedAt(uri);
-            if (modifiedAt != null) {
-                result.put("modifiedAt", modifiedAt);
-            }
-
-            // Get dimensions for images
-            if (mimeType != null && mimeType.startsWith("image/")) {
-                try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
-                    BitmapFactory.Options options = new BitmapFactory.Options();
-                    options.inJustDecodeBounds = true;
-                    BitmapFactory.decodeStream(is, null, options);
-                    result.put("width", options.outWidth);
-                    result.put("height", options.outHeight);
-                } catch (Exception e) {
-                    // Ignore dimension errors
-                }
-            }
-
-            // Get dimensions and duration for videos
-            if (mimeType != null && mimeType.startsWith("video/")) {
-                try {
-                    MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-                    retriever.setDataSource(getContext(), uri);
-
-                    String width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
-                    String height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
-                    String duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-                    String rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-
-                    int w = width != null ? Integer.parseInt(width) : 0;
-                    int h = height != null ? Integer.parseInt(height) : 0;
-                    int rot = rotation != null ? Integer.parseInt(rotation) : 0;
-
-                    // Swap dimensions if rotated 90 or 270 degrees
-                    if (rot == 90 || rot == 270) {
-                        result.put("width", h);
-                        result.put("height", w);
-                    } else {
-                        result.put("width", w);
-                        result.put("height", h);
-                    }
-
-                    if (duration != null) {
-                        result.put("duration", Long.parseLong(duration) / 1000.0);
-                    }
-
-                    retriever.release();
-                } catch (Exception e) {
-                    // Ignore metadata errors
-                }
-            }
-
-            if (readData) {
-                try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
-                    if (is != null) {
-                        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-                        byte[] data = new byte[8192];
-                        int length;
-                        while ((length = is.read(data)) != -1) {
-                            buffer.write(data, 0, length);
-                        }
-                        result.put("data", Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP));
-                    }
-                } catch (Exception e) {
-                    // Ignore data read errors
-                }
-            }
-
-            return result;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    @Nullable
     private String getPathFromUri(Uri uri) {
         if (uri == null) {
             return null;
@@ -497,23 +402,5 @@ public class CapgoFilePickerPlugin extends Plugin {
 
         // For content URIs, return the URI string
         return uri.toString();
-    }
-
-    @Nullable
-    private Long getModifiedAt(Uri uri) {
-        try {
-            String[] projection = { MediaStore.MediaColumns.DATE_MODIFIED };
-            try (Cursor cursor = getContext().getContentResolver().query(uri, projection, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int columnIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
-                    if (columnIndex >= 0) {
-                        return cursor.getLong(columnIndex) * 1000; // Convert to milliseconds
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // Ignore
-        }
-        return null;
     }
 }

@@ -24,6 +24,13 @@ export interface PickFilesOptions {
    * @default false
    */
   readData?: boolean;
+  /**
+   * Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms.
+   * Items that exceed this limit are reported in `failures` with reason `timeout`.
+   * Web uses the browser file input and does not enforce this timeout.
+   * @default 180000
+   */
+  copyTimeoutMs?: number;
 }
 
 /**
@@ -57,6 +64,35 @@ export interface PickMediaOptions {
    * @default false
    */
   ordered?: boolean;
+  /**
+   * Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms.
+   * Items that exceed this limit are reported in `failures` with reason `timeout`.
+   * Web does not enforce this timeout.
+   * @default 180000
+   */
+  copyTimeoutMs?: number;
+}
+
+/**
+ * Reason a picked item could not be loaded.
+ *
+ * @since 9.1.0
+ */
+export type PickFailureReason = 'gone' | 'denied' | 'transient' | 'timeout';
+
+/**
+ * A picked item that could not be loaded.
+ *
+ * @since 9.1.0
+ */
+export interface PickFailure {
+  /** Zero-based index in the user's selection order */
+  index: number;
+  /** Display name when known */
+  name: string;
+  reason: PickFailureReason;
+  /** Human-readable detail */
+  message: string;
 }
 
 /**
@@ -143,6 +179,11 @@ export interface PickedFile {
 export interface PickFilesResult {
   /** Array of picked files */
   files: PickedFile[];
+  /**
+   * Items the user selected but could not be loaded.
+   * Omitted when empty on web for backwards compatibility; native platforms include it.
+   */
+  failures?: PickFailure[];
 }
 
 /**
