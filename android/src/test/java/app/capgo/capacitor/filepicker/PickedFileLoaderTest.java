@@ -26,7 +26,7 @@ public class PickedFileLoaderTest {
     }
 
     @Test
-    public void loadAll_missingSource_reportsGone() {
+    public void loadAll_missingSource_reportsGone() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         Uri uri = Uri.parse("content://app.capgo.capacitor.filepicker.test/missing");
 
@@ -38,7 +38,7 @@ public class PickedFileLoaderTest {
     }
 
     @Test
-    public void loadAll_unwritableCache_reportsTransient() throws IOException {
+    public void loadAll_unwritableCache_reportsTransient() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         File cacheRoot = context.getCacheDir();
         File pickerCache = new File(cacheRoot, "capgo_file_picker");
