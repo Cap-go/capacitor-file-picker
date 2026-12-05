@@ -78,12 +78,17 @@ final class PickerLaunchQueue {
         return activePickerLaunch;
     }
 
-    boolean isTruncateResultsForCall(PluginCall call) {
+    /**
+     * @param fallback used when the call is not the active launch, e.g. a call Capacitor restored after the
+     *     activity was recreated (fold/unfold without configChanges, or process death) while the picker was open.
+     *     The queue state is in-memory and does not survive recreation, so the caller derives the flag again.
+     */
+    boolean isTruncateResultsForCall(PluginCall call, boolean fallback) {
         PendingPickerLaunch active = activePickerLaunch;
         if (active != null && active.call == call) {
             return active.truncateResultsToLimit;
         }
-        return false;
+        return fallback;
     }
 
     private void enqueueOnMainThread(PendingPickerLaunch launch) {

@@ -275,7 +275,10 @@ public class CapgoFilePickerPlugin extends Plugin {
     }
 
     private boolean truncateResultsForCall(PluginCall call) {
-        return pickerLaunchQueue.isTruncateResultsForCall(call);
+        // Every pickMediaResult launch truncates exactly when the system photo picker is unavailable, so the
+        // device capability is the fallback for a call restored after activity recreation.
+        boolean fallback = MediaPickerIntents.shouldTruncateResultsToLimit(MediaPickerIntents.isPhotoPickerAvailable());
+        return pickerLaunchQueue.isTruncateResultsForCall(call, fallback);
     }
 
     private void handleFilePickerResult(PluginCall call, ActivityResult result, boolean truncateResultsToLimit) {
