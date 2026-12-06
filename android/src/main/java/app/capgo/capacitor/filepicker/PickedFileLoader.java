@@ -38,6 +38,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLongArray;
 
 final class PickedFileLoader {
 
@@ -46,6 +47,7 @@ final class PickedFileLoader {
     private static final String CACHE_DIR_NAME = "capgo_file_picker";
     private static final int COPY_BUFFER_SIZE = 8192;
     private static final int MAX_ACTIVE_LOADS = 4;
+    private static final long START_POLL_INTERVAL_MS = 50;
     private static final int MAX_CACHE_EXTENSION_LENGTH = 10;
     private static final SecureRandom CACHE_NAME_RANDOM = new SecureRandom();
     private static final ThreadFactory LOADER_THREAD_FACTORY = (runnable) -> {
@@ -73,33 +75,36 @@ final class PickedFileLoader {
     }
 
     static LoadResult loadAll(Context context, List<Uri> uris, boolean readData, int copyTimeoutMs) {
+        return loadAll(context, uris, readData, copyTimeoutMs, Executors.newCachedThreadPool(LOADER_THREAD_FACTORY));
+    }
+
+    static LoadResult loadAll(Context context, List<Uri> uris, boolean readData, int copyTimeoutMs, ExecutorService executor) {
         int timeout = normalizeCopyTimeoutMs(copyTimeoutMs);
         int count = uris.size();
         JSObject[] filesByIndex = new JSObject[count];
         List<JSObject> failures = new ArrayList<>();
         // A cached pool lets a stalled provider call keep its own thread without blocking queued items.
-        // At most MAX_ACTIVE_LOADS items are in their copy budget at once; a timed out item frees its slot.
-        ExecutorService executor = Executors.newCachedThreadPool(LOADER_THREAD_FACTORY);
+        // At most MAX_ACTIVE_LOADS items are in flight at once; a timed out item frees its slot.
 
         try {
             ensurePickerCacheDir(context);
 
             ExecutorCompletionService<ItemLoadOutcome> completion = new ExecutorCompletionService<>(executor);
             Map<Future<ItemLoadOutcome>, Integer> activeIndexes = new HashMap<>();
-            long[] deadlines = new long[count];
+            // 0 until the worker starts; the item's budget starts when its worker starts running.
+            AtomicLongArray deadlines = new AtomicLongArray(count);
             int nextIndex = 0;
 
             while (nextIndex < count || !activeIndexes.isEmpty()) {
                 while (nextIndex < count && activeIndexes.size() < MAX_ACTIVE_LOADS) {
                     final int itemIndex = nextIndex++;
                     final Uri uri = uris.get(itemIndex);
-                    // The item's budget starts when its work starts, not when it was queued.
-                    final long deadline = SystemClock.elapsedRealtime() + timeout;
-                    deadlines[itemIndex] = deadline;
                     Future<ItemLoadOutcome> future = completion.submit(
                         new Callable<ItemLoadOutcome>() {
                             @Override
                             public ItemLoadOutcome call() {
+                                long deadline = SystemClock.elapsedRealtime() + timeout;
+                                deadlines.set(itemIndex, deadline);
                                 return loadSingle(context, uri, itemIndex, readData, deadline);
                             }
                         }
@@ -108,10 +113,21 @@ final class PickedFileLoader {
                 }
 
                 long earliestDeadline = Long.MAX_VALUE;
+                boolean waitingForStart = false;
                 for (int index : activeIndexes.values()) {
-                    earliestDeadline = Math.min(earliestDeadline, deadlines[index]);
+                    long deadline = deadlines.get(index);
+                    if (deadline == 0) {
+                        waitingForStart = true;
+                    } else {
+                        earliestDeadline = Math.min(earliestDeadline, deadline);
+                    }
                 }
-                long waitMs = Math.max(0, earliestDeadline - SystemClock.elapsedRealtime());
+                long now = SystemClock.elapsedRealtime();
+                long waitMs = earliestDeadline == Long.MAX_VALUE ? timeout : Math.max(0, earliestDeadline - now);
+                if (waitingForStart) {
+                    // Re-check soon so a worker that starts late gets its deadline tracked.
+                    waitMs = Math.min(waitMs, START_POLL_INTERVAL_MS);
+                }
                 Future<ItemLoadOutcome> done = completion.poll(waitMs, TimeUnit.MILLISECONDS);
 
                 if (done != null) {
@@ -124,12 +140,13 @@ final class PickedFileLoader {
                     continue;
                 }
 
-                long now = SystemClock.elapsedRealtime();
+                now = SystemClock.elapsedRealtime();
                 Iterator<Map.Entry<Future<ItemLoadOutcome>, Integer>> iterator = activeIndexes.entrySet().iterator();
                 while (iterator.hasNext()) {
                     Map.Entry<Future<ItemLoadOutcome>, Integer> entry = iterator.next();
                     int index = entry.getValue();
-                    if (now >= deadlines[index]) {
+                    long deadline = deadlines.get(index);
+                    if (deadline != 0 && now >= deadline) {
                         entry.getKey().cancel(true);
                         iterator.remove();
                         failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));

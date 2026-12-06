@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -95,6 +97,42 @@ public class PickedFileLoaderTest {
         for (int index = 0; index < 9; index++) {
             assertEquals((index + 1) * 10L, result.files.getJSONObject(index).getLong("size"));
         }
+    }
+
+    @Test
+    public void loadAll_lateWorkerStart_doesNotTimeOutBeforeCopyStarts() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File source = File.createTempFile("picker-late-start", ".txt", context.getCacheDir());
+        source.deleteOnExit();
+        try (FileOutputStream out = new FileOutputStream(source)) {
+            out.write(new byte[42]);
+        }
+        // Each worker waits well past the copy timeout before it starts running the item.
+        ExecutorService lateStartExecutor = Executors.newCachedThreadPool((runnable) -> {
+            Thread thread = new Thread(() -> {
+                try {
+                    Thread.sleep(600);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                runnable.run();
+            });
+            thread.setDaemon(true);
+            return thread;
+        });
+
+        PickedFileLoader.LoadResult result = PickedFileLoader.loadAll(
+            context,
+            Collections.singletonList(Uri.fromFile(source)),
+            false,
+            200,
+            lateStartExecutor
+        );
+
+        assertEquals(0, result.failures.length());
+        assertEquals(1, result.files.length());
+        assertEquals(42L, result.files.getJSONObject(0).getLong("size"));
     }
 
     @Test
