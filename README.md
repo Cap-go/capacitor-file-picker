@@ -86,7 +86,7 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 Picking works the same folded or unfolded, including a fold or unfold while the picker is open.
 
 - **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: picker options such as the selection limit survive the screen restart a fold can cause.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: picker options such as the selection limit survive the screen restart a fold can cause. If Android recreates your activity while a picker is open, the result arrives through the `appRestoredResult` event of `@capacitor/app` instead of the original promise, so listen for it.
 
 ## Install
 
