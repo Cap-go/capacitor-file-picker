@@ -30,6 +30,8 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
+- **Cloud files that just work**: iCloud Drive, OneDrive, Google Drive and Google Photos items are copied to a local path, and items that fail come back in `failures` instead of breaking the whole pick. See [Cloud files and partial failures](#cloud-files-and-partial-failures).
 - **Files**: `pickFiles()` picks one or more files of any type.
 - **Media**: `pickImages()`, `pickVideos()` and `pickMedia()` open the photo library picker on iOS and Android. On web they open the browser file picker filtered by type.
 - **Folders**: `pickDirectory()` returns a directory on iOS and Android.
@@ -79,6 +81,33 @@ npx cap sync
 Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
+
+## Cloud files and partial failures
+
+Pick files and media straight from iCloud Drive, OneDrive, Google Drive or Google Photos, even when they are not downloaded on the device yet.
+
+- **Readable local paths**: every returned `path` is a local copy your app can read right away, on iOS and Android.
+- **No frozen UI**: Android copies picked items on a background thread, so large cloud downloads never block the main thread.
+- **Partial results**: if one item cannot be loaded, the rest still come back in `files`, and the failed item is listed in `failures` with its selection `index`, `name`, a `reason` (`gone`, `denied`, `transient` or `timeout`) and a `message`.
+- **Your timeout**: `copyTimeoutMs` sets how long each item may take to download and copy (default 180000 ms, max 600000 ms).
+- **Selection order kept**: `files` follow the order the user picked them in.
+
+```typescript
+import { CapgoFilePicker } from '@capgo/capacitor-file-picker';
+
+const { files, failures = [] } = await CapgoFilePicker.pickFiles({ limit: 0, copyTimeoutMs: 120000 });
+
+for (const failure of failures) {
+  console.warn(`Item ${failure.index} (${failure.name ?? 'unknown'}) failed: ${failure.reason}`);
+}
+```
+
+## Foldables, tablets and split screen
+
+Picking works the same folded or unfolded, including a fold or unfold while the picker is open.
+
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: picker options such as the selection limit (`limit` on `pickImages`, `pickVideos` and `pickFiles`) survive the screen restart a fold can cause. If Android recreates your activity while a picker is open, the result arrives through the `appRestoredResult` event of `@capacitor/app` instead of the original promise, so listen for it.
 
 ## Install
 
@@ -429,7 +458,7 @@ Options for picking files.
 | Prop                | Type                  | Description                                                                                                                                                                                                                                             | Default             |
 | ------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | **`types`**         | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc']                                                                                                     |                     |
-| **`limit`**         | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default).                                                                                                                                                                             | <code>0</code>      |
+| **`limit`**         | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default). On Android the system file chooser cannot cap the selection, so extra files are dropped and only the first `limit` files are returned.                                      | <code>0</code>      |
 | **`readData`**      | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                                                             | <code>false</code>  |
 | **`copyTimeoutMs`** | <code>number</code>   | Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms. Items that exceed this limit are reported in `failures` with reason `timeout`. Web uses the browser file input and does not enforce this timeout. | <code>180000</code> |
 
