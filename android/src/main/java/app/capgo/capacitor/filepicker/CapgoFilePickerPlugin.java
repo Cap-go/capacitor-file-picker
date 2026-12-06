@@ -103,7 +103,8 @@ public class CapgoFilePickerPlugin extends Plugin {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, limit != 1);
 
-        enqueuePickerLaunch(call, intent, "pickFilesResult", false);
+        // ACTION_GET_CONTENT has no maximum-count extra, so the result is always trimmed to `limit`.
+        enqueuePickerLaunch(call, intent, "pickFilesResult", true);
     }
 
     // MARK: - Pick Images
@@ -266,7 +267,7 @@ public class CapgoFilePickerPlugin extends Plugin {
 
     @ActivityCallback
     private void pickFilesResult(PluginCall call, ActivityResult result) {
-        handleFilePickerResult(call, result, false);
+        handleFilePickerResult(call, result, true);
     }
 
     @ActivityCallback
@@ -275,7 +276,10 @@ public class CapgoFilePickerPlugin extends Plugin {
     }
 
     private boolean truncateResultsForCall(PluginCall call) {
-        return pickerLaunchQueue.isTruncateResultsForCall(call);
+        // Every pickMediaResult launch truncates exactly when the system photo picker is unavailable, so the
+        // device capability is the fallback for a call restored after activity recreation.
+        boolean fallback = MediaPickerIntents.shouldTruncateResultsToLimit(MediaPickerIntents.isPhotoPickerAvailable());
+        return pickerLaunchQueue.isTruncateResultsForCall(call, fallback);
     }
 
     private void handleFilePickerResult(PluginCall call, ActivityResult result, boolean truncateResultsToLimit) {

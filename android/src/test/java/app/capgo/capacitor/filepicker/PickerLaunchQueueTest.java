@@ -165,8 +165,30 @@ public class PickerLaunchQueueTest {
 
         queue.enqueue(new PickerLaunchQueue.PendingPickerLaunch(call, new Intent(), "cb", true));
 
-        assertTrue(queue.isTruncateResultsForCall(call));
-        assertFalse(queue.isTruncateResultsForCall(mockCall("other")));
+        assertTrue(queue.isTruncateResultsForCall(call, false));
+        assertFalse(queue.isTruncateResultsForCall(mockCall("other"), false));
+    }
+
+    @Test
+    public void truncateFlagUsesFallbackForRestoredCallAfterRecreation() {
+        // After a fold recreates the activity, the plugin and its queue are new and have no active launch,
+        // while Capacitor hands back a restored call. The limit must still be honored via the fallback.
+        PickerLaunchQueue recreatedQueue = newQueue((launch) -> true, Runnable::run);
+        PluginCall restoredCall = mockCall("restored");
+
+        assertNull(recreatedQueue.getActiveLaunch());
+        assertTrue(recreatedQueue.isTruncateResultsForCall(restoredCall, true));
+        assertFalse(recreatedQueue.isTruncateResultsForCall(restoredCall, false));
+    }
+
+    @Test
+    public void activeLaunchFlagWinsOverFallback() {
+        PluginCall call = mockCall("active");
+        PickerLaunchQueue queue = newQueue((launch) -> true, Runnable::run);
+
+        queue.enqueue(new PickerLaunchQueue.PendingPickerLaunch(call, new Intent(), "cb", false));
+
+        assertFalse(queue.isTruncateResultsForCall(call, true));
     }
 
     @Test

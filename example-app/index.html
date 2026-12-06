@@ -13,14 +13,18 @@
   </head>
   <body>
     <main class="container">
-      <h1>@capgo/capacitor-file-picker</h1>
-      <p class="lead">Pick files or media from the native file picker.</p>
-      <div class="actions">
-        <button id="pick-files">Pick Files</button>
-        <button id="pick-media" class="secondary">Pick Media</button>
-        <button id="get-version" class="secondary">Plugin Version</button>
-      </div>
-      <pre id="output">Choose an action to inspect picker results.</pre>
+      <section class="intro">
+        <h1>@capgo/capacitor-file-picker</h1>
+        <p class="lead">Pick files or media from the native file picker.</p>
+        <div class="actions">
+          <button id="pick-files">Pick Files</button>
+          <button id="pick-media" class="secondary">Pick Media</button>
+          <button id="get-version" class="secondary">Plugin Version</button>
+        </div>
+      </section>
+      <pre id="output" aria-live="polite" tabindex="0" role="region" aria-label="Picker result">
+Choose an action to inspect picker results.</pre
+      >
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

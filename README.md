@@ -30,6 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Files**: `pickFiles()` picks one or more files of any type.
 - **Media**: `pickImages()`, `pickVideos()` and `pickMedia()` open the photo library picker on iOS and Android. On web they open the browser file picker filtered by type.
 - **Folders**: `pickDirectory()` returns a directory on iOS and Android.
@@ -79,6 +80,13 @@ npx cap sync
 Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
+
+## Foldables, tablets and split screen
+
+Picking works the same folded or unfolded, including a fold or unfold while the picker is open.
+
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: picker options such as the selection limit (`limit` on `pickImages`, `pickVideos` and `pickFiles`) survive the screen restart a fold can cause. If Android recreates your activity while a picker is open, the result arrives through the `appRestoredResult` event of `@capacitor/app` instead of the original promise, so listen for it.
 
 ## Install
 
@@ -413,11 +421,11 @@ Represents a picked file.
 
 Options for picking files.
 
-| Prop           | Type                  | Description                                                                                                                                         | Default            |
-| -------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| **`types`**    | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc'] |                    |
-| **`limit`**    | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default).                                                                         | <code>0</code>     |
-| **`readData`** | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                         | <code>false</code> |
+| Prop           | Type                  | Description                                                                                                                                                                                                        | Default            |
+| -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| **`types`**    | <code>string[]</code> | List of accepted MIME types or file extensions. On iOS, only MIME types are supported. Examples: ['image/*'], ['application/pdf'], ['.pdf', '.doc']                                                                |                    |
+| **`limit`**    | <code>number</code>   | Maximum number of files to pick. Set to 0 for unlimited (platform default). On Android the system file chooser cannot cap the selection, so extra files are dropped and only the first `limit` files are returned. | <code>0</code>     |
+| **`readData`** | <code>boolean</code>  | Whether to read the file data as base64. Note: Reading large files may cause memory issues.                                                                                                                        | <code>false</code> |
 
 
 #### PickMediaOptions

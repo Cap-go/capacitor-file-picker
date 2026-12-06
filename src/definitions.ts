@@ -15,6 +15,8 @@ export interface PickFilesOptions {
   /**
    * Maximum number of files to pick.
    * Set to 0 for unlimited (platform default).
+   * On Android the system file chooser cannot cap the selection, so extra files are dropped
+   * and only the first `limit` files are returned.
    * @default 0
    */
   limit?: number;
