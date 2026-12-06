@@ -498,8 +498,8 @@ final class PickedFileLoader {
         }
 
         if (mimeType.startsWith("video/")) {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
-                MediaMetadataRetriever retriever = new MediaMetadataRetriever();
                 retriever.setDataSource(localFile.getAbsolutePath());
 
                 String width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
@@ -522,10 +522,14 @@ final class PickedFileLoader {
                 if (duration != null) {
                     result.put("duration", Long.parseLong(duration) / 1000.0);
                 }
-
-                retriever.release();
             } catch (Exception ignored) {
                 // metadata optional
+            } finally {
+                try {
+                    retriever.release();
+                } catch (Exception ignored) {
+                    // release failures are not actionable
+                }
             }
         }
 
