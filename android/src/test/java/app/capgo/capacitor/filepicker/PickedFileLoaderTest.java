@@ -1,6 +1,7 @@
 package app.capgo.capacitor.filepicker;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -157,5 +158,68 @@ public class PickedFileLoaderTest {
         assertEquals("", PickedFileLoader.boundedExtension("archive.verylongextension"));
         assertEquals("", PickedFileLoader.boundedExtension("weird.p/df"));
         assertEquals("", PickedFileLoader.boundedExtension(null));
+    }
+
+    @Test
+    public void cacheFileOwnership_abandonBeforePublish_workerDeletesCopy() throws Exception {
+        File copy = File.createTempFile("picker-owned", ".bin");
+        copy.deleteOnExit();
+        PickedFileLoader.CacheFileOwnership ownership = new PickedFileLoader.CacheFileOwnership(1);
+
+        assertTrue(ownership.abandon(0));
+        assertFalse(ownership.publish(0, copy));
+        assertFalse(copy.exists());
+    }
+
+    @Test
+    public void cacheFileOwnership_publishBeforeAbandon_collectorMustCollect() throws Exception {
+        File copy = File.createTempFile("picker-owned", ".bin");
+        copy.deleteOnExit();
+        PickedFileLoader.CacheFileOwnership ownership = new PickedFileLoader.CacheFileOwnership(1);
+
+        assertTrue(ownership.publish(0, copy));
+        assertFalse(ownership.abandon(0));
+        assertTrue(copy.exists());
+    }
+
+    @Test
+    public void cacheFileOwnership_discardUndeliveredPublishedCopy_deletesIt() throws Exception {
+        File copy = File.createTempFile("picker-owned", ".bin");
+        copy.deleteOnExit();
+        PickedFileLoader.CacheFileOwnership ownership = new PickedFileLoader.CacheFileOwnership(2);
+
+        assertTrue(ownership.publish(0, copy));
+        ownership.discard(0);
+        ownership.discard(1);
+
+        assertFalse(copy.exists());
+        assertFalse(ownership.publish(1, copy));
+    }
+
+    @Test
+    public void loadAll_successfulItems_leaveOnlyReturnedCopiesInCache() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File pickerCache = new File(context.getCacheDir(), "capgo_file_picker");
+        File[] before = pickerCache.listFiles();
+        int beforeCount = before == null ? 0 : before.length;
+        File source = File.createTempFile("picker-owned-source", ".txt", context.getCacheDir());
+        source.deleteOnExit();
+        try (FileOutputStream out = new FileOutputStream(source)) {
+            out.write(new byte[16]);
+        }
+
+        PickedFileLoader.LoadResult result = PickedFileLoader.loadAll(
+            context,
+            Collections.singletonList(Uri.fromFile(source)),
+            false,
+            30_000
+        );
+
+        assertEquals(1, result.files.length());
+        File[] after = pickerCache.listFiles();
+        assertEquals(beforeCount + 1, after == null ? 0 : after.length);
+        for (File file : after) {
+            file.deleteOnExit();
+        }
     }
 }

@@ -38,7 +38,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 final class PickedFileLoader {
 
@@ -74,6 +76,52 @@ final class PickedFileLoader {
         }
     }
 
+    /**
+     * Hands each item's cache file from its worker to the collector exactly once.
+     * A worker publishes a successful copy; the collector abandons an item it gave up on.
+     * Whichever side loses the race owns the file and deletes it, so a copy whose
+     * result is never delivered cannot be left behind in the cache.
+     */
+    static final class CacheFileOwnership {
+
+        private static final int RUNNING = 0;
+        private static final int PUBLISHED = 1;
+        private static final int ABANDONED = 2;
+
+        private final AtomicIntegerArray states;
+        private final AtomicReferenceArray<File> files;
+
+        CacheFileOwnership(int count) {
+            states = new AtomicIntegerArray(count);
+            files = new AtomicReferenceArray<>(count);
+        }
+
+        /** Worker side. Returns false, after deleting the file, when the collector already gave up on the item. */
+        boolean publish(int index, File file) {
+            files.set(index, file);
+            if (states.compareAndSet(index, RUNNING, PUBLISHED)) {
+                return true;
+            }
+            files.set(index, null);
+            deleteQuietly(file);
+            return false;
+        }
+
+        /** Collector side. Returns false when the worker already published, so its result must be collected. */
+        boolean abandon(int index) {
+            return states.compareAndSet(index, RUNNING, ABANDONED);
+        }
+
+        /** Collector side, for an item whose result will not be delivered. Deletes a published copy. */
+        void discard(int index) {
+            if (abandon(index)) {
+                return;
+            }
+            File file = files.getAndSet(index, null);
+            deleteQuietly(file);
+        }
+    }
+
     static LoadResult loadAll(Context context, List<Uri> uris, boolean readData, int copyTimeoutMs) {
         return loadAll(context, uris, readData, copyTimeoutMs, Executors.newCachedThreadPool(LOADER_THREAD_FACTORY));
     }
@@ -83,6 +131,7 @@ final class PickedFileLoader {
         int count = uris.size();
         JSObject[] filesByIndex = new JSObject[count];
         List<JSObject> failures = new ArrayList<>();
+        CacheFileOwnership ownership = new CacheFileOwnership(count);
         // A cached pool lets a stalled provider call keep its own thread without blocking queued items.
         // At most MAX_ACTIVE_LOADS items are in flight at once; a timed out item frees its slot.
 
@@ -105,7 +154,16 @@ final class PickedFileLoader {
                             public ItemLoadOutcome call() {
                                 long deadline = SystemClock.elapsedRealtime() + timeout;
                                 deadlines.set(itemIndex, deadline);
-                                return loadSingle(context, uri, itemIndex, readData, deadline);
+                                ItemLoadOutcome outcome = loadSingle(context, uri, itemIndex, readData, deadline);
+                                if (outcome.localFile != null && !ownership.publish(itemIndex, outcome.localFile)) {
+                                    // The collector already reported a timeout; the copy was deleted.
+                                    return new ItemLoadOutcome(
+                                        null,
+                                        buildFailure(itemIndex, "", "timeout", "Timed out while loading the selected file"),
+                                        null
+                                    );
+                                }
+                                return outcome;
                             }
                         }
                     );
@@ -148,11 +206,13 @@ final class PickedFileLoader {
                     long deadline = deadlines.get(index);
                     if (deadline != 0 && now >= deadline) {
                         Future<ItemLoadOutcome> future = entry.getKey();
-                        boolean cancelled = future.cancel(true);
                         iterator.remove();
-                        if (cancelled) {
+                        if (ownership.abandon(index)) {
+                            // The worker has not published a copy; if it finishes one later it deletes it.
+                            future.cancel(true);
                             failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
                         } else {
+                            // The worker already published its copy, so deliver it instead of dropping it.
                             collectOutcome(future, index, filesByIndex, failures);
                         }
                     }
@@ -173,6 +233,12 @@ final class PickedFileLoader {
             }
         } finally {
             executor.shutdownNow();
+            // Any copy that is not returned to the caller is deleted, whether its worker finished or not.
+            for (int index = 0; index < count; index++) {
+                if (filesByIndex[index] == null) {
+                    ownership.discard(index);
+                }
+            }
         }
 
         JSArray files = new JSArray();
@@ -224,9 +290,13 @@ final class PickedFileLoader {
         @Nullable
         final JSObject failure;
 
-        ItemLoadOutcome(@Nullable JSObject file, @Nullable JSObject failure) {
+        @Nullable
+        final File localFile;
+
+        ItemLoadOutcome(@Nullable JSObject file, @Nullable JSObject failure, @Nullable File localFile) {
             this.file = file;
             this.failure = failure;
+            this.localFile = localFile;
         }
     }
 
@@ -242,13 +312,13 @@ final class PickedFileLoader {
             localFile = copyUriToCache(context, uri, displayName, deadline);
             JSObject file = buildFileInfo(context, localFile, displayName, readData, deadline, uri);
             checkDeadline(deadline);
-            return new ItemLoadOutcome(file, null);
+            return new ItemLoadOutcome(file, null, localFile);
         } catch (TimeoutException e) {
             deleteQuietly(localFile);
-            return new ItemLoadOutcome(null, buildFailure(index, displayName, "timeout", e.getMessage()));
+            return new ItemLoadOutcome(null, buildFailure(index, displayName, "timeout", e.getMessage()), null);
         } catch (Exception e) {
             deleteQuietly(localFile);
-            return new ItemLoadOutcome(null, buildFailure(index, displayName, classifyReason(e), safeMessage(e)));
+            return new ItemLoadOutcome(null, buildFailure(index, displayName, classifyReason(e), safeMessage(e)), null);
         }
     }
 
