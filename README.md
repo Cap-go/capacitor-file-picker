@@ -88,7 +88,7 @@ Pick files and media straight from iCloud Drive, OneDrive, Google Drive or Googl
 
 - **Readable local paths**: every returned `path` is a local copy your app can read right away, on iOS and Android.
 - **No frozen UI**: Android copies picked items on a background thread, so large cloud downloads never block the main thread.
-- **Partial results**: if one item cannot be loaded, the rest still come back in `files`, and the failed item is listed in `failures` with its selection `index`, `name`, a `reason` (`gone`, `denied`, `transient` or `timeout`) and a `message`.
+- **Partial results on iOS and Android**: if one item cannot be loaded, the rest still come back in `files`, and the failed item is listed in `failures` with its selection `index`, `name`, a `reason` (`gone`, `denied`, `transient` or `timeout`) and a `message`. On web, `pickFiles({ readData: true })` rejects the whole call if the browser cannot read one of the files.
 - **Your timeout**: `copyTimeoutMs` sets how long each item may take to download and copy (default 180000 ms, max 600000 ms).
 - **Selection order kept**: `files` follow the order the user picked them in.
 

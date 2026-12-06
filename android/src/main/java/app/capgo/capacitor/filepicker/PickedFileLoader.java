@@ -23,13 +23,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -39,6 +45,14 @@ final class PickedFileLoader {
     static final int MAX_COPY_TIMEOUT_MS = 600_000;
     private static final String CACHE_DIR_NAME = "capgo_file_picker";
     private static final int COPY_BUFFER_SIZE = 8192;
+    private static final int MAX_ACTIVE_LOADS = 4;
+    private static final int MAX_CACHE_EXTENSION_LENGTH = 10;
+    private static final SecureRandom CACHE_NAME_RANDOM = new SecureRandom();
+    private static final ThreadFactory LOADER_THREAD_FACTORY = (runnable) -> {
+        Thread thread = new Thread(runnable, "CapgoFilePickerLoader");
+        thread.setDaemon(true);
+        return thread;
+    };
 
     private PickedFileLoader() {}
 
@@ -63,50 +77,77 @@ final class PickedFileLoader {
         int count = uris.size();
         JSObject[] filesByIndex = new JSObject[count];
         List<JSObject> failures = new ArrayList<>();
-        ExecutorService executor = Executors.newFixedThreadPool(Math.min(4, Math.max(1, count)));
+        // A cached pool lets a stalled provider call keep its own thread without blocking queued items.
+        // At most MAX_ACTIVE_LOADS items are in their copy budget at once; a timed out item frees its slot.
+        ExecutorService executor = Executors.newCachedThreadPool(LOADER_THREAD_FACTORY);
 
         try {
             ensurePickerCacheDir(context);
 
-            List<Future<ItemLoadOutcome>> futures = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) {
-                final int itemIndex = index;
-                final Uri uri = uris.get(index);
-                futures.add(
-                    executor.submit(
+            ExecutorCompletionService<ItemLoadOutcome> completion = new ExecutorCompletionService<>(executor);
+            Map<Future<ItemLoadOutcome>, Integer> activeIndexes = new HashMap<>();
+            long[] deadlines = new long[count];
+            int nextIndex = 0;
+
+            while (nextIndex < count || !activeIndexes.isEmpty()) {
+                while (nextIndex < count && activeIndexes.size() < MAX_ACTIVE_LOADS) {
+                    final int itemIndex = nextIndex++;
+                    final Uri uri = uris.get(itemIndex);
+                    // The item's budget starts when its work starts, not when it was queued.
+                    final long deadline = SystemClock.elapsedRealtime() + timeout;
+                    deadlines[itemIndex] = deadline;
+                    Future<ItemLoadOutcome> future = completion.submit(
                         new Callable<ItemLoadOutcome>() {
                             @Override
                             public ItemLoadOutcome call() {
-                                return loadSingle(context, uri, itemIndex, readData, timeout);
+                                return loadSingle(context, uri, itemIndex, readData, deadline);
                             }
                         }
-                    )
-                );
-            }
+                    );
+                    activeIndexes.put(future, itemIndex);
+                }
 
-            for (int index = 0; index < futures.size(); index++) {
-                Future<ItemLoadOutcome> future = futures.get(index);
-                try {
-                    ItemLoadOutcome outcome = future.get(timeout, TimeUnit.MILLISECONDS);
-                    if (outcome.file != null) {
-                        filesByIndex[index] = outcome.file;
-                    } else if (outcome.failure != null) {
-                        failures.add(outcome.failure);
+                long earliestDeadline = Long.MAX_VALUE;
+                for (int index : activeIndexes.values()) {
+                    earliestDeadline = Math.min(earliestDeadline, deadlines[index]);
+                }
+                long waitMs = Math.max(0, earliestDeadline - SystemClock.elapsedRealtime());
+                Future<ItemLoadOutcome> done = completion.poll(waitMs, TimeUnit.MILLISECONDS);
+
+                if (done != null) {
+                    Integer index = activeIndexes.remove(done);
+                    if (index == null) {
+                        // A future cancelled after its timeout was already reported.
+                        continue;
                     }
-                } catch (TimeoutException e) {
-                    future.cancel(true);
-                    failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
-                } catch (ExecutionException e) {
-                    Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    failures.add(buildFailure(index, "", classifyReason(cause), safeMessage(cause)));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    failures.add(buildFailure(index, "", "transient", "Interrupted while loading the selected file"));
+                    collectOutcome(done, index, filesByIndex, failures);
+                    continue;
+                }
+
+                long now = SystemClock.elapsedRealtime();
+                Iterator<Map.Entry<Future<ItemLoadOutcome>, Integer>> iterator = activeIndexes.entrySet().iterator();
+                while (iterator.hasNext()) {
+                    Map.Entry<Future<ItemLoadOutcome>, Integer> entry = iterator.next();
+                    int index = entry.getValue();
+                    if (now >= deadlines[index]) {
+                        entry.getKey().cancel(true);
+                        iterator.remove();
+                        failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
+                    }
                 }
             }
         } catch (IOException e) {
+            failures.clear();
             for (int index = 0; index < count; index++) {
+                filesByIndex[index] = null;
                 failures.add(buildFailure(index, "", "transient", e.getMessage()));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            for (int index = 0; index < count; index++) {
+                if (filesByIndex[index] == null && !hasFailure(failures, index)) {
+                    failures.add(buildFailure(index, "", "transient", "Interrupted while loading the selected file"));
+                }
             }
         } finally {
             executor.shutdownNow();
@@ -127,6 +168,32 @@ final class PickedFileLoader {
         return new LoadResult(files, failureArray);
     }
 
+    private static void collectOutcome(Future<ItemLoadOutcome> future, int index, JSObject[] filesByIndex, List<JSObject> failures)
+        throws InterruptedException {
+        try {
+            ItemLoadOutcome outcome = future.get();
+            if (outcome.file != null) {
+                filesByIndex[index] = outcome.file;
+            } else if (outcome.failure != null) {
+                failures.add(outcome.failure);
+            }
+        } catch (CancellationException e) {
+            failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            failures.add(buildFailure(index, "", classifyReason(cause), safeMessage(cause)));
+        }
+    }
+
+    private static boolean hasFailure(List<JSObject> failures, int index) {
+        for (JSObject failure : failures) {
+            if (failure.optInt("index", -1) == index) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static final class ItemLoadOutcome {
 
         @Nullable
@@ -141,15 +208,15 @@ final class PickedFileLoader {
         }
     }
 
-    private static ItemLoadOutcome loadSingle(Context context, Uri uri, int index, boolean readData, int copyTimeoutMs) {
+    private static ItemLoadOutcome loadSingle(Context context, Uri uri, int index, boolean readData, long deadline) {
         String displayName = queryDisplayName(context, uri);
         if (displayName == null || displayName.isEmpty()) {
             displayName = "file";
         }
-        long deadline = SystemClock.elapsedRealtime() + copyTimeoutMs;
         File localFile = null;
 
         try {
+            checkDeadline(deadline);
             localFile = copyUriToCache(context, uri, displayName, deadline);
             JSObject file = buildFileInfo(context, localFile, displayName, readData, deadline, uri);
             checkDeadline(deadline);
@@ -242,14 +309,10 @@ final class PickedFileLoader {
         File dest = uniqueCacheFile(cacheDir, displayName);
         boolean success = false;
         try {
-            InputStream in;
-            try {
-                in = context.getContentResolver().openInputStream(uri);
-            } catch (FileNotFoundException e) {
-                throw e;
-            }
+            InputStream in = context.getContentResolver().openInputStream(uri);
             if (in == null) {
-                throw new FileNotFoundException("Content provider returned no stream");
+                // A null stream can mean the provider crashed, not that the file is gone.
+                throw new IOException("Content provider returned no stream");
             }
 
             try (InputStream input = in; OutputStream out = openCacheOutputStream(dest)) {
@@ -277,11 +340,26 @@ final class PickedFileLoader {
         }
     }
 
-    private static File uniqueCacheFile(File cacheDir, String displayName) {
-        String safeName = displayName.replaceAll("[\\\\/]", "_");
-        SecureRandom random = new SecureRandom();
-        String suffix = Long.toHexString(random.nextLong());
-        return new File(cacheDir, suffix + "_" + safeName);
+    static File uniqueCacheFile(File cacheDir, String displayName) {
+        // The storage name is independent of the display name so long or unusual names never break the copy.
+        // The display name is still returned in the result.
+        String storageName = Long.toHexString(CACHE_NAME_RANDOM.nextLong()) + Long.toHexString(System.nanoTime());
+        return new File(cacheDir, storageName + boundedExtension(displayName));
+    }
+
+    static String boundedExtension(@Nullable String displayName) {
+        if (displayName == null) {
+            return "";
+        }
+        int dot = displayName.lastIndexOf('.');
+        if (dot < 0 || dot == displayName.length() - 1) {
+            return "";
+        }
+        String extension = displayName.substring(dot + 1);
+        if (extension.length() > MAX_CACHE_EXTENSION_LENGTH || !extension.matches("[A-Za-z0-9]+")) {
+            return "";
+        }
+        return "." + extension.toLowerCase(Locale.ROOT);
     }
 
     private static void checkDeadline(long deadline) throws TimeoutException {
