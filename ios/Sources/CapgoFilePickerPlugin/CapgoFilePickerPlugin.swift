@@ -297,6 +297,15 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
         var waiterFinished = false
         var loadResult: Result<URL, Error>?
 
+        // Every write of loadResult happens under stateLock and only while the waiter is still waiting.
+        func publishFailure(_ error: Error) {
+            stateLock.lock()
+            if !waiterFinished {
+                loadResult = .failure(error)
+            }
+            stateLock.unlock()
+        }
+
         itemProvider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { url, error in
             var discardStable: URL?
             defer {
@@ -320,17 +329,17 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             if Date() > deadline {
-                loadResult = .failure(PickLoadError.timeout)
+                publishFailure(PickLoadError.timeout)
                 return
             }
 
             if let error = error {
-                loadResult = .failure(error)
+                publishFailure(error)
                 return
             }
 
             guard let providerURL = url else {
-                loadResult = .failure(PickLoadError.missingFile)
+                publishFailure(PickLoadError.missingFile)
                 return
             }
 
@@ -348,7 +357,7 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 stateLock.unlock()
             } catch {
-                loadResult = .failure(error)
+                publishFailure(error)
             }
         }
 
@@ -379,10 +388,11 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
 
         stateLock.lock()
         waiterFinished = true
+        let finalResult = loadResult
         stateLock.unlock()
 
-        if let loadResult = loadResult {
-            return loadResult
+        if let finalResult = finalResult {
+            return finalResult
         }
 
         return .failure(PickLoadError.missingFile)
