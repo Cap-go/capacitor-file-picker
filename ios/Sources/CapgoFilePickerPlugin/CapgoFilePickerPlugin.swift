@@ -337,18 +337,16 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
             do {
                 try self.assertBeforeDeadline(deadline)
                 let stableURL = try self.stableCopyURL(from: providerURL)
+                // Own the copy until the waiter takes it, so every failure path below deletes it.
+                discardStable = stableURL
                 try self.assertBeforeDeadline(deadline)
 
                 stateLock.lock()
-                let timedOutWhileCopying = waiterFinished
-                stateLock.unlock()
-
-                if timedOutWhileCopying {
-                    discardStable = stableURL
-                    return
+                if !waiterFinished {
+                    loadResult = .success(stableURL)
+                    discardStable = nil
                 }
-
-                loadResult = .success(stableURL)
+                stateLock.unlock()
             } catch {
                 loadResult = .failure(error)
             }
@@ -358,14 +356,24 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
         if remaining <= 0 {
             stateLock.lock()
             waiterFinished = true
+            let unclaimedResult = loadResult
             stateLock.unlock()
+            // A copy handed over right before the timeout has no caller left to clean it up.
+            if case .success(let unclaimedURL)? = unclaimedResult {
+                removeTemporaryCopy(at: unclaimedURL)
+            }
             return .failure(PickLoadError.timeout)
         }
 
         if semaphore.wait(timeout: .now() + remaining) == .timedOut {
             stateLock.lock()
             waiterFinished = true
+            let unclaimedResult = loadResult
             stateLock.unlock()
+            // A copy handed over right before the timeout has no caller left to clean it up.
+            if case .success(let unclaimedURL)? = unclaimedResult {
+                removeTemporaryCopy(at: unclaimedURL)
+            }
             return .failure(PickLoadError.timeout)
         }
 
