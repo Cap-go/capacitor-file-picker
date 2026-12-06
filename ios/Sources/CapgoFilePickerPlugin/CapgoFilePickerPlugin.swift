@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
  */
 @objc(CapgoFilePickerPlugin)
 public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
-    private let pluginVersion: String = "9.0.0"
+    private let pluginVersion: String = "9.0.1"
     public let identifier = "CapgoFilePickerPlugin"
     public let jsName = "CapgoFilePicker"
     public let pluginMethods: [CAPPluginMethod] = [
