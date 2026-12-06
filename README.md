@@ -30,7 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
-- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Files**: `pickFiles()` picks one or more files of any type.
 - **Media**: `pickImages()`, `pickVideos()` and `pickMedia()` open the photo library picker on iOS and Android. On web they open the browser file picker filtered by type.
 - **Folders**: `pickDirectory()` returns a directory on iOS and Android.
@@ -83,10 +83,10 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Foldables, tablets and split screen
 
-Picking works the same folded or unfolded, and your selection limits are kept if a fold restarts the screen.
+Picking works the same folded or unfolded, including a fold or unfold while the picker is open.
 
-- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: Picker options survive the screen restart a fold can cause.
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: picker options such as the selection limit survive the screen restart a fold can cause.
 
 ## Install
 
