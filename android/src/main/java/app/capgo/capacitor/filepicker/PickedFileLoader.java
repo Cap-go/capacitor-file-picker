@@ -207,12 +207,11 @@ final class PickedFileLoader {
                     if (deadline != 0 && now >= deadline) {
                         Future<ItemLoadOutcome> future = entry.getKey();
                         iterator.remove();
-                        if (ownership.abandon(index)) {
+                        if (ownership.abandon(index) && future.cancel(true)) {
                             // The worker has not published a copy; if it finishes one later it deletes it.
-                            future.cancel(true);
                             failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
                         } else {
-                            // The worker already published its copy, so deliver it instead of dropping it.
+                            // The worker published its copy, or finished before the cancel; deliver its outcome.
                             collectOutcome(future, index, filesByIndex, failures);
                         }
                     }
