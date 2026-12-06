@@ -30,6 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Files**: `pickFiles()` picks one or more files of any type.
 - **Media**: `pickImages()`, `pickVideos()` and `pickMedia()` open the photo library picker on iOS and Android. On web they open the browser file picker filtered by type.
 - **Folders**: `pickDirectory()` returns a directory on iOS and Android.
@@ -79,6 +80,13 @@ npx cap sync
 Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
+
+## Foldables, tablets and split screen
+
+Picking works the same folded or unfolded, and your selection limits are kept if a fold restarts the screen.
+
+- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: Picker options survive the screen restart a fold can cause.
 
 ## Install
 
