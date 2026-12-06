@@ -560,7 +560,15 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                 case .success(let stableURL):
                     do {
                         try self.assertBeforeDeadline(deadline)
-                        var fileInfo = try self.getFileInfo(from: stableURL, readData: shouldReadData, displayName: displayName)
+                        let deliveredName = PickedNameSupport.displayName(
+                            suggestedName: itemProvider.suggestedName,
+                            deliveredURL: stableURL
+                        )
+                        var fileInfo = try self.getFileInfo(
+                            from: stableURL,
+                            readData: shouldReadData,
+                            displayName: deliveredName
+                        )
                         try self.assertBeforeDeadline(deadline)
                         self.enrichVideoMetadata(fileInfo: &fileInfo, from: stableURL)
                         try self.assertBeforeDeadline(deadline)
