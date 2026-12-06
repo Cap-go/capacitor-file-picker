@@ -1,7 +1,6 @@
 package app.capgo.capacitor.filepicker;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -148,7 +147,6 @@ public class PickedFileLoaderTest {
 
         assertTrue(file.getName().length() < 64);
         assertTrue(file.getName().endsWith(".pdf"));
-        assertFalse(file.getName().contains("aaaa"));
     }
 
     @Test

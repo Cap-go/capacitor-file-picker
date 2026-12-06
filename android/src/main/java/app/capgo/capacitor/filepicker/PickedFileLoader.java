@@ -147,9 +147,14 @@ final class PickedFileLoader {
                     int index = entry.getValue();
                     long deadline = deadlines.get(index);
                     if (deadline != 0 && now >= deadline) {
-                        entry.getKey().cancel(true);
+                        Future<ItemLoadOutcome> future = entry.getKey();
+                        boolean cancelled = future.cancel(true);
                         iterator.remove();
-                        failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
+                        if (cancelled) {
+                            failures.add(buildFailure(index, "", "timeout", "Timed out while loading the selected file"));
+                        } else {
+                            collectOutcome(future, index, filesByIndex, failures);
+                        }
                     }
                 }
             }
