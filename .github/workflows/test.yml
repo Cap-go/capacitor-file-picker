@@ -136,3 +136,93 @@ jobs:
       - name: Verify
         id: verify_code
         run: bun run verify:web
+  # Refs #18: copyTimeoutMs and failures Maestro e2e on an Android emulator.
+  maestro_android_file_picker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: Android Maestro file picker (copyTimeoutMs and failures)
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+      - name: Install Maestro CLI
+        run: |
+          export MAESTRO_VERSION=2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Install dependencies and build the example app APK
+        run: |
+          set -euo pipefail
+          bun i
+          bun run example:install
+          bash ./scripts/build-maestro-example-app.sh android "$GITHUB_WORKSPACE/maestro-apk"
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Maestro flows (Android)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r "$GITHUB_WORKSPACE/maestro-apk/example.apk"
+            bash ./scripts/run-file-picker-maestro.sh android
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-file-picker-android
+          path: maestro-artifacts
+          if-no-files-found: ignore
+          retention-days: 5
+
+  maestro_ios_file_picker:
+    runs-on: macOS-latest
+    timeout-minutes: 15
+    name: iOS Maestro file picker (copyTimeoutMs and failures)
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - name: Install Maestro CLI
+        run: |
+          export MAESTRO_VERSION=2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Build the example app for the simulator
+        run: |
+          set -euo pipefail
+          bun i
+          bun run example:install
+          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
+          test -n "$UDID"
+          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
+      - name: Run Maestro flows (iOS)
+        run: |
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
+          bash ./scripts/run-file-picker-maestro.sh ios "$IOS_SIMULATOR_UDID"
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-file-picker-ios
+          path: maestro-artifacts
+          if-no-files-found: ignore
+          retention-days: 5
