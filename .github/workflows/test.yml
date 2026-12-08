@@ -253,7 +253,9 @@ jobs:
           test -n "$UDID"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app/App.app"
+          APP_BUNDLE="$(find "$GITHUB_WORKSPACE/maestro-ios-app" -name 'App.app' -type d | head -1)"
+          test -n "$APP_BUNDLE"
+          xcrun simctl install "$UDID" "$APP_BUNDLE"
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
           bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
       - name: Upload Maestro artifacts
