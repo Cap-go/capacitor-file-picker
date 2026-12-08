@@ -63,4 +63,14 @@ final class PickFailureSupportTests: XCTestCase {
         XCTAssertEqual(payload["name"] as? String, "IMG_1.jpeg")
         XCTAssertEqual(payload["reason"] as? String, "timeout")
     }
+
+    func testDeliveryRecordKeepsTheDeliveredFileName() throws {
+        let record = ProviderDeliveryRecord()
+        XCTAssertNil(record.url)
+        record.record(URL(fileURLWithPath: "/tmp/IMG_1234.jpg"))
+        XCTAssertEqual(
+            PickedNameSupport.displayName(suggestedName: "IMG_1234", deliveredURL: try XCTUnwrap(record.url)),
+            "IMG_1234.jpg"
+        )
+    }
 }

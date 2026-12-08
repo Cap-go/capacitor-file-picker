@@ -7,6 +7,25 @@ enum PickLoadError: Error {
     case copyFailed(String)
 }
 
+/// Remembers the file a provider delivered, so a failure after delivery (copy error or deadline)
+/// is named after the delivered file instead of a predicted one.
+final class ProviderDeliveryRecord {
+    private let lock = NSLock()
+    private var deliveredURL: URL?
+
+    var url: URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        return deliveredURL
+    }
+
+    func record(_ url: URL) {
+        lock.lock()
+        deliveredURL = url
+        lock.unlock()
+    }
+}
+
 enum PickFailureSupport {
     static let defaultCopyTimeoutMs = 180_000
     static let maxCopyTimeoutMs = 600_000

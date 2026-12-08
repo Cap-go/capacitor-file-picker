@@ -40,8 +40,9 @@ const setSummary = (lines) => {
 };
 
 const readCopyTimeout = () => {
-  const value = Number.parseInt(copyTimeoutInput.value, 10);
-  return Number.isFinite(value) && value > 0 ? value : undefined;
+  // valueAsNumber understands number input notation such as 1e3. Empty input is NaN.
+  const value = copyTimeoutInput.valueAsNumber;
+  return Number.isInteger(value) && value > 0 ? value : undefined;
 };
 
 const runPick = async (pick, options) => {

@@ -21,13 +21,15 @@ case "$PLATFORM" in
     printf 'alpha-bytes' > "$FIXTURES/fp19-alpha.txt"      # 11 bytes
     printf 'bravo-bytes!' > "$FIXTURES/fp19-bravo.txt"     # 12 bytes
     printf 'charlie-bytes' > "$FIXTURES/fp19-charlie.txt"  # 13 bytes
-    for f in fp19-alpha.txt fp19-bravo.txt fp19-charlie.txt; do
+    # 32 MB so a 1 ms copy budget cannot be met, which makes the timeout flow deterministic.
+    dd if=/dev/zero of="$FIXTURES/fp19-large.bin" bs=1048576 count=32 2>/dev/null
+    for f in fp19-alpha.txt fp19-bravo.txt fp19-charlie.txt fp19-large.bin; do
       "${ADB[@]}" push "$FIXTURES/$f" "/sdcard/Download/$f" >/dev/null
       "${ADB[@]}" shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$f" >/dev/null
     done
     DEVICE_ARGS=()
     [ -n "$SERIAL" ] && DEVICE_ARGS=(--device "$SERIAL")
-    maestro "${DEVICE_ARGS[@]}" test --format junit --output "$OUT/android-junit.xml" \
+    maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/android-junit.xml" \
       --debug-output "$OUT/android-debug" "$ROOT/example-app/.maestro/android"
     ;;
   ios)
@@ -49,7 +51,7 @@ PY
     xcrun simctl addmedia "$UDID" "$FIXTURES/fp19-red.png" "$FIXTURES/fp19-green.png" "$FIXTURES/fp19-blue.png"
     DEVICE_ARGS=()
     [ "$UDID" != "booted" ] && DEVICE_ARGS=(--device "$UDID")
-    maestro "${DEVICE_ARGS[@]}" test --format junit --output "$OUT/ios-junit.xml" \
+    maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/ios-junit.xml" \
       --debug-output "$OUT/ios-debug" "$ROOT/example-app/.maestro/ios"
     ;;
   *)

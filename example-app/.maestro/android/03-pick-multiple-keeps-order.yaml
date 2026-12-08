@@ -1,16 +1,16 @@
 appId: app.capgo.file.picker
-name: Android multi select keeps selection order and has no failures
+name: Android multi select keeps selection order (alpha, charlie, bravo) and has no failures
 ---
 - launchApp:
     clearState: true
 - tapOn: "Pick Files"
 - longPressOn: "fp19-alpha.txt"
-- tapOn: "fp19-bravo.txt"
 - tapOn: "fp19-charlie.txt"
+- tapOn: "fp19-bravo.txt"
 - tapOn: "Select"
 - extendedWaitUntil:
     visible: "Result: files=3 failures=0"
     timeout: 60000
 - assertVisible: "file 0: name=fp19-alpha.txt size=11"
-- assertVisible: "file 1: name=fp19-bravo.txt size=12"
-- assertVisible: "file 2: name=fp19-charlie.txt size=13"
+- assertVisible: "file 1: name=fp19-charlie.txt size=13"
+- assertVisible: "file 2: name=fp19-bravo.txt size=12"

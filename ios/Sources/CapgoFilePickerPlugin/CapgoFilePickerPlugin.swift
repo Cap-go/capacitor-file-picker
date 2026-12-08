@@ -290,7 +290,8 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
     private func loadProviderStableFile(
         itemProvider: NSItemProvider,
         typeIdentifier: String,
-        deadline: Date
+        deadline: Date,
+        delivery: ProviderDeliveryRecord
     ) -> Result<URL, Error> {
         let semaphore = DispatchSemaphore(value: 0)
         let stateLock = NSLock()
@@ -342,6 +343,9 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
                 publishFailure(PickLoadError.missingFile)
                 return
             }
+
+            // From here a failure can still be named after the file the provider delivered.
+            delivery.record(providerURL)
 
             do {
                 try self.assertBeforeDeadline(deadline)
@@ -548,10 +552,12 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                 guard let self = self else { return }
 
                 let deadline = Date().addingTimeInterval(itemTimeout)
+                let delivery = ProviderDeliveryRecord()
                 let providerResult = self.loadProviderStableFile(
                     itemProvider: itemProvider,
                     typeIdentifier: typeIdentifier,
-                    deadline: deadline
+                    deadline: deadline,
+                    delivery: delivery
                 )
 
                 switch providerResult {
@@ -560,7 +566,9 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     failures.append(
                         PickFailureSupport.failurePayload(
                             index: index,
-                            name: providerFailureName,
+                            name: delivery.url.map {
+                                PickedNameSupport.displayName(suggestedName: itemProvider.suggestedName, deliveredURL: $0)
+                            } ?? providerFailureName,
                             reason: PickFailureSupport.reason(for: error),
                             message: PickFailureSupport.message(for: error)
                         )
