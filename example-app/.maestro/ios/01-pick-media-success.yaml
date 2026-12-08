@@ -1,0 +1,18 @@
+appId: app.capgo.file.picker
+name: iOS pickMedia copies the provider file inside the callback and returns a named local file
+---
+- launchApp:
+    clearState: true
+- tapOn: "Pick Media"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 60000
+- tapOn:
+    point: "17%,22%"
+# The photo picker confirm button is the check mark at the top right.
+- tapOn:
+    point: "88%,16%"
+- extendedWaitUntil:
+    visible: "Result: files=1 failures=0"
+    timeout: 60000
+- assertVisible: "file 0: name=.*\\.(jpeg|jpg|png|heic) size=.*"

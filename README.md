@@ -98,7 +98,7 @@ import { CapgoFilePicker } from '@capgo/capacitor-file-picker';
 const { files, failures = [] } = await CapgoFilePicker.pickFiles({ limit: 0, copyTimeoutMs: 120000 });
 
 for (const failure of failures) {
-  console.warn(`Item ${failure.index} (${failure.name ?? 'unknown'}) failed: ${failure.reason}`);
+  console.warn(`Item ${failure.index} (${failure.name || 'unknown'}) failed: ${failure.reason}`);
 }
 ```
 

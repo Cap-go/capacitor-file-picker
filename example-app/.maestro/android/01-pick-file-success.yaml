@@ -1,0 +1,12 @@
+appId: app.capgo.file.picker
+name: Android pickFiles returns a local copy and an empty failures array
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Pick Files"
+- tapOn: "Pick Files"
+- tapOn: "fp19-alpha.txt"
+- extendedWaitUntil:
+    visible: "Result: files=1 failures=0"
+    timeout: 60000
+- assertVisible: "file 0: name=fp19-alpha.txt size=11"

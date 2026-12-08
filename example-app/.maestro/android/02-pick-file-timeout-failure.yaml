@@ -1,0 +1,11 @@
+appId: app.capgo.file.picker
+name: Android copyTimeoutMs of 1 ms reports a timeout failure and no file
+---
+- launchApp:
+    clearState: true
+- tapOn: "Pick Files \\(1 ms timeout\\)"
+- tapOn: "fp19-alpha.txt"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=1"
+    timeout: 60000
+- assertVisible: "failure 0: reason=timeout.*"

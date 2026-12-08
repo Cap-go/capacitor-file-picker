@@ -11,22 +11,69 @@ const setOutput = (value) => {
   output.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 };
 
-document.getElementById('pick-files').addEventListener('click', async () => {
+const summary = document.getElementById('summary');
+const copyTimeoutInput = document.getElementById('copy-timeout');
+
+// Short, stable lines so end to end flows can assert on counts, order, failure reasons and names.
+const describeResult = (result) => {
+  const files = result?.files ?? [];
+  const failures = result?.failures ?? [];
+  const lines = [`Result: files=${files.length} failures=${failures.length}`];
+  files.forEach((file, position) => {
+    lines.push(`file ${position}: name=${file.name} size=${file.size}`);
+  });
+  failures.forEach((failure) => {
+    lines.push(`failure ${failure.index}: reason=${failure.reason} name=${failure.name || '(none)'}`);
+  });
+  return lines;
+};
+
+// One element per line so each line is its own accessibility node.
+const setSummary = (lines) => {
+  summary.replaceChildren(
+    ...(Array.isArray(lines) ? lines : [lines]).map((line) => {
+      const element = document.createElement('p');
+      element.textContent = line;
+      return element;
+    }),
+  );
+};
+
+const readCopyTimeout = () => {
+  const value = Number.parseInt(copyTimeoutInput.value, 10);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+};
+
+const runPick = async (pick, options) => {
+  setSummary('Picking...');
   try {
-    const result = await CapgoFilePicker.pickFiles({ types: ['*/*'], limit: 5 });
+    const result = await pick(options);
     setOutput(result);
+    setSummary(describeResult(result));
   } catch (error) {
     setOutput(`Error: ${error?.message ?? error}`);
+    setSummary(`Error: ${error?.message ?? error}`);
   }
+};
+
+document.getElementById('pick-files').addEventListener('click', () => {
+  runPick((options) => CapgoFilePicker.pickFiles(options), {
+    types: ['*/*'],
+    limit: 5,
+    copyTimeoutMs: readCopyTimeout(),
+  });
 });
 
-document.getElementById('pick-media').addEventListener('click', async () => {
-  try {
-    const result = await CapgoFilePicker.pickMedia({ limit: 5 });
-    setOutput(result);
-  } catch (error) {
-    setOutput(`Error: ${error?.message ?? error}`);
-  }
+document.getElementById('pick-files-short').addEventListener('click', () => {
+  runPick((options) => CapgoFilePicker.pickFiles(options), { types: ['*/*'], limit: 5, copyTimeoutMs: 1 });
+});
+
+document.getElementById('pick-media').addEventListener('click', () => {
+  runPick((options) => CapgoFilePicker.pickMedia(options), { limit: 5, copyTimeoutMs: readCopyTimeout() });
+});
+
+document.getElementById('pick-media-short').addEventListener('click', () => {
+  runPick((options) => CapgoFilePicker.pickMedia(options), { limit: 5, copyTimeoutMs: 1 });
 });
 
 document.getElementById('get-version').addEventListener('click', async () => {
