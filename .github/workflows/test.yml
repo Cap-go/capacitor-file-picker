@@ -198,6 +198,17 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24.x
+      - name: Cache SwiftPM and Maestro iOS build output
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/ios-maestro
+          key: ${{ runner.os }}-cap9-ios-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', '!**/node_modules/**') }}-maestro
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', '!**/node_modules/**') }}-maestro
+            ${{ runner.os }}-cap9-ios-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', '!**/node_modules/**') }}
+            ${{ runner.os }}-cap9-ios-
       - name: Install Maestro CLI
         run: |
           export MAESTRO_VERSION=2.12.1
@@ -206,13 +217,15 @@ jobs:
       - name: Build the example app for the simulator
         run: |
           set -euo pipefail
-          bun i
-          bun run example:install
           UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           test -n "$UDID"
           echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b &
+          BOOT_PID=$!
+          bun i
+          bun run example:install
+          wait "$BOOT_PID"
           bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
       - name: Run Maestro flows (iOS)
         run: |
