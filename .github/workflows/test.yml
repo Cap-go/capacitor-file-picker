@@ -105,6 +105,21 @@ jobs:
       - name: Verify packed package in example app (iOS)
         shell: bash
         run: bash ./.github/scripts/verify-packed-example.sh ios
+      - name: Build Maestro example app for simulator
+        run: |
+          set -euo pipefail
+          APP_BUNDLE="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
+          if [ -d "$APP_BUNDLE" ]; then
+            exit 0
+          fi
+          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
+          test -n "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b &
+          BOOT_PID=$!
+          bun run example:install
+          wait "$BOOT_PID"
+          bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
   web:
     # Keep this job capped at 10 minutes; never raise it unless explicitly asked.
     timeout-minutes: 10
