@@ -90,8 +90,11 @@ export type PickFailureReason = 'gone' | 'denied' | 'transient' | 'timeout';
 export interface PickFailure {
   /** Zero-based index in the user's selection order */
   index: number;
-  /** Display name when known */
-  name: string;
+  /**
+   * Display name when known. Omitted or an empty string when the name could not be determined,
+   * for example for an Android item that timed out before its name was read.
+   */
+  name?: string;
   reason: PickFailureReason;
   /** Human-readable detail */
   message: string;

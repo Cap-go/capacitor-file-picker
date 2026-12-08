@@ -517,12 +517,12 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
         var failures: [[String: Any]] = []
         let lock = NSLock()
         let itemTimeout = TimeInterval(timeoutMs) / 1000.0
+        let loadQueue = PickFailureSupport.makeItemLoadQueue()
 
         for (index, result) in results.enumerated() {
             group.enter()
 
             let itemProvider = result.itemProvider
-            let displayName = itemProvider.suggestedName ?? "file"
 
             let typeIdentifier: String
             if itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
@@ -533,7 +533,14 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                 typeIdentifier = itemProvider.registeredTypeIdentifiers.first ?? UTType.data.identifier
             }
 
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let providerFailureName = PickedNameSupport.failureName(
+                suggestedName: itemProvider.suggestedName,
+                loadTypeIdentifier: typeIdentifier,
+                registeredTypeIdentifiers: itemProvider.registeredTypeIdentifiers,
+                deliveredURL: nil
+            )
+
+            loadQueue.addOperation { [weak self] in
                 defer { group.leave() }
                 guard let self = self else { return }
 
@@ -550,7 +557,7 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     failures.append(
                         PickFailureSupport.failurePayload(
                             index: index,
-                            name: displayName,
+                            name: providerFailureName,
                             reason: PickFailureSupport.reason(for: error),
                             message: PickFailureSupport.message(for: error)
                         )
@@ -558,12 +565,12 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     lock.unlock()
                     return
                 case .success(let stableURL):
+                    let deliveredName = PickedNameSupport.displayName(
+                        suggestedName: itemProvider.suggestedName,
+                        deliveredURL: stableURL
+                    )
                     do {
                         try self.assertBeforeDeadline(deadline)
-                        let deliveredName = PickedNameSupport.displayName(
-                            suggestedName: itemProvider.suggestedName,
-                            deliveredURL: stableURL
-                        )
                         var fileInfo = try self.getFileInfo(
                             from: stableURL,
                             readData: shouldReadData,
@@ -581,7 +588,7 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                         failures.append(
                             PickFailureSupport.failurePayload(
                                 index: index,
-                                name: displayName,
+                                name: deliveredName,
                                 reason: PickFailureSupport.reason(for: error),
                                 message: PickFailureSupport.message(for: error)
                             )

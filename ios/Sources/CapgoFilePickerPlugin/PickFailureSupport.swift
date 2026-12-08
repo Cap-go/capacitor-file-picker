@@ -10,6 +10,17 @@ enum PickLoadError: Error {
 enum PickFailureSupport {
     static let defaultCopyTimeoutMs = 180_000
     static let maxCopyTimeoutMs = 600_000
+    /// Most picked items copied at the same time. Each in-flight item blocks one thread while the
+    /// provider delivers its file, so this bounds the threads a large selection can occupy.
+    static let maxConcurrentItemLoads = 4
+
+    static func makeItemLoadQueue() -> OperationQueue {
+        let queue = OperationQueue()
+        queue.name = "app.capgo.filepicker.item-loads"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = maxConcurrentItemLoads
+        return queue
+    }
 
     static func normalizeCopyTimeout(_ value: Int?) -> Int {
         let raw = value ?? defaultCopyTimeoutMs
@@ -85,6 +96,43 @@ enum PickedNameSupport {
 
     /// Keeps `name` when it already ends with `fileExtension`, swaps a known but different
     /// file type extension, and otherwise appends `fileExtension`.
+    /// Name to report when a photo library item failed to load.
+    ///
+    /// When the provider already delivered a file, this matches `displayName`. Otherwise the
+    /// extension comes from the first registered type that conforms to the type used for loading,
+    /// so a failure is named like the file would have been.
+    static func failureName(
+        suggestedName: String?,
+        loadTypeIdentifier: String,
+        registeredTypeIdentifiers: [String],
+        deliveredURL: URL?
+    ) -> String {
+        if let deliveredURL = deliveredURL {
+            return displayName(suggestedName: suggestedName, deliveredURL: deliveredURL)
+        }
+        let fileExtension = expectedExtension(
+            loadTypeIdentifier: loadTypeIdentifier,
+            registeredTypeIdentifiers: registeredTypeIdentifiers
+        )
+        let trimmed = suggestedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            return fileExtension.isEmpty ? "file" : "file.\(fileExtension)"
+        }
+        return applyingExtension(fileExtension, to: trimmed)
+    }
+
+    static func expectedExtension(loadTypeIdentifier: String, registeredTypeIdentifiers: [String]) -> String {
+        let loadType = UTType(loadTypeIdentifier)
+        for identifier in [loadTypeIdentifier] + registeredTypeIdentifiers {
+            guard let type = UTType(identifier), type.isDynamic == false else { continue }
+            let matchesLoadType = identifier == loadTypeIdentifier || (loadType.map { type.conforms(to: $0) } ?? true)
+            if matchesLoadType, let fileExtension = type.preferredFilenameExtension, !fileExtension.isEmpty {
+                return fileExtension
+            }
+        }
+        return ""
+    }
+
     static func applyingExtension(_ fileExtension: String, to name: String) -> String {
         if fileExtension.isEmpty {
             return name

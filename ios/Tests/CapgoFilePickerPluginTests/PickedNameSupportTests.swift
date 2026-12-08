@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import CapgoFilePickerPlugin
 
@@ -63,5 +64,65 @@ final class PickedNameSupportTests: XCTestCase {
         let notUUID = "not-a-uuid-prefix-at-all-0000000000_a.png"
         XCTAssertEqual(PickedNameSupport.originalFileName(fromStableCopy: notUUID), notUUID)
         XCTAssertEqual(PickedNameSupport.originalFileName(fromStableCopy: "short.png"), "short.png")
+    }
+
+    func testFailureNameAppliesProviderExtensionToSuggestedName() {
+        XCTAssertEqual(
+            PickedNameSupport.failureName(
+                suggestedName: "IMG_1234",
+                loadTypeIdentifier: UTType.image.identifier,
+                registeredTypeIdentifiers: [UTType.jpeg.identifier],
+                deliveredURL: nil
+            ),
+            "IMG_1234.jpeg"
+        )
+    }
+
+    func testFailureNameSwapsKnownDifferentExtension() {
+        XCTAssertEqual(
+            PickedNameSupport.failureName(
+                suggestedName: "IMG_1234.heic",
+                loadTypeIdentifier: UTType.image.identifier,
+                registeredTypeIdentifiers: [UTType.jpeg.identifier],
+                deliveredURL: nil
+            ),
+            "IMG_1234.jpeg"
+        )
+    }
+
+    func testFailureNameWithoutSuggestedNameUsesFileAndExtension() {
+        XCTAssertEqual(
+            PickedNameSupport.failureName(
+                suggestedName: nil,
+                loadTypeIdentifier: UTType.movie.identifier,
+                registeredTypeIdentifiers: [UTType.quickTimeMovie.identifier],
+                deliveredURL: nil
+            ),
+            "file.mov"
+        )
+    }
+
+    func testFailureNameWithoutKnownExtensionKeepsSuggestedName() {
+        XCTAssertEqual(
+            PickedNameSupport.failureName(
+                suggestedName: "Scan",
+                loadTypeIdentifier: UTType.data.identifier,
+                registeredTypeIdentifiers: [],
+                deliveredURL: nil
+            ),
+            "Scan"
+        )
+    }
+
+    func testFailureNameUsesDeliveredFileWhenPresent() {
+        XCTAssertEqual(
+            PickedNameSupport.failureName(
+                suggestedName: "IMG_1234",
+                loadTypeIdentifier: UTType.image.identifier,
+                registeredTypeIdentifiers: [UTType.png.identifier],
+                deliveredURL: stableURL
+            ),
+            "IMG_1234.jpeg"
+        )
     }
 }

@@ -443,12 +443,12 @@ Represents a picked file.
 
 A picked item that could not be loaded.
 
-| Prop          | Type                                                            | Description                                    |
-| ------------- | --------------------------------------------------------------- | ---------------------------------------------- |
-| **`index`**   | <code>number</code>                                             | Zero-based index in the user's selection order |
-| **`name`**    | <code>string</code>                                             | Display name when known                        |
-| **`reason`**  | <code><a href="#pickfailurereason">PickFailureReason</a></code> |                                                |
-| **`message`** | <code>string</code>                                             | Human-readable detail                          |
+| Prop          | Type                                                            | Description                                                                                                                                                         |
+| ------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`index`**   | <code>number</code>                                             | Zero-based index in the user's selection order                                                                                                                      |
+| **`name`**    | <code>string</code>                                             | Display name when known. Omitted or an empty string when the name could not be determined, for example for an Android item that timed out before its name was read. |
+| **`reason`**  | <code><a href="#pickfailurereason">PickFailureReason</a></code> |                                                                                                                                                                     |
+| **`message`** | <code>string</code>                                             | Human-readable detail                                                                                                                                               |
 
 
 #### PickFilesOptions
