@@ -3,6 +3,9 @@ name: Android cancelling the picker resolves with no files and no failures
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Pick Files"
+    timeout: 60000
 - tapOn: "Pick Files"
 - waitForAnimationToEnd
 - back

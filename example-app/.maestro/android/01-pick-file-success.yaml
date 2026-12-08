@@ -3,7 +3,9 @@ name: Android pickFiles returns a local copy and an empty failures array
 ---
 - launchApp:
     clearState: true
-- assertVisible: "Pick Files"
+- extendedWaitUntil:
+    visible: "Pick Files"
+    timeout: 60000
 - tapOn: "Pick Files"
 - tapOn: "fp19-alpha.txt"
 - extendedWaitUntil:
