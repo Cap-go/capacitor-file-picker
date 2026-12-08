@@ -470,6 +470,9 @@ extension CapgoFilePickerPlugin: UIDocumentPickerDelegate {
                     try self.assertBeforeDeadline(deadline)
                     files.append(fileInfo)
                 } catch {
+                    // The picker was opened with asCopy, so this URL is an app-local copy that
+                    // callers never receive on failure. Delete it so failed picks do not pile up.
+                    self.removeTemporaryCopy(at: url)
                     failures.append(
                         PickFailureSupport.failurePayload(
                             index: index,
