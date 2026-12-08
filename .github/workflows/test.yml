@@ -237,8 +237,8 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b &
           BOOT_PID=$!
-          bun run example:install
           if [ ! -d "$APP_BUNDLE" ]; then
+            bun run example:install
             wait "$BOOT_PID"
             bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
           else
