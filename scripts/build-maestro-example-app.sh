@@ -28,7 +28,7 @@ case "$PLATFORM" in
     cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT_DIR/example.apk"
     ;;
   ios)
-    UDID="${2:?simulator udid}"
+    UDID="${2:?simulator udid or generic}"
     DERIVED="${3:?derived data dir}"
     [ -d ios ] || bunx cap add ios
     bunx cap sync ios
@@ -37,9 +37,16 @@ case "$PLATFORM" in
     else
       TARGET=(-project ios/App/App.xcodeproj)
     fi
-    xcodebuild "${TARGET[@]}" -scheme App -configuration Debug -destination "id=$UDID" \
+    if [ "$UDID" = "generic" ]; then
+      DESTINATION=(-destination "generic/platform=iOS Simulator")
+    else
+      DESTINATION=(-destination "id=$UDID")
+    fi
+    xcodebuild "${TARGET[@]}" -scheme App -configuration Debug "${DESTINATION[@]}" \
       -derivedDataPath "$DERIVED" build
-    xcrun simctl install "$UDID" "$DERIVED/Build/Products/Debug-iphonesimulator/App.app"
+    if [ "$UDID" != "generic" ]; then
+      xcrun simctl install "$UDID" "$DERIVED/Build/Products/Debug-iphonesimulator/App.app"
+    fi
     ;;
   *)
     echo "unknown platform: $PLATFORM" >&2

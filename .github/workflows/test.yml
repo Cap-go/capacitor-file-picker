@@ -207,7 +207,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Developer/Xcode/DerivedData
             build/ios-maestro
-          key: ${{ runner.os }}-cap9-ios-maestro-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/**', '!**/node_modules/**') }}
+          key: ${{ runner.os }}-cap9-ios-maestro-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/ios/**', 'example-app/package.json', 'example-app/capacitor.config.*', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-
             ${{ runner.os }}-cap9-ios-
@@ -215,18 +215,12 @@ jobs:
         run: |
           set -euo pipefail
           bun i
-          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
-          test -n "$UDID"
           APP_BUNDLE="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           if [ -d "$APP_BUNDLE" ]; then
             exit 0
           fi
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b &
-          BOOT_PID=$!
           bun run example:install
-          wait "$BOOT_PID"
-          bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
+          bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
       - name: Pack Maestro simulator app
         run: tar -czf maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator App.app
       - name: Upload Maestro simulator app
