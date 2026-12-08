@@ -179,6 +179,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r "$GITHUB_WORKSPACE/maestro-apk/example.apk"
+            export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
             bash ./scripts/run-file-picker-maestro.sh android
       - name: Upload Maestro artifacts
         if: always()
@@ -189,11 +190,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 5
 
-  maestro_ios_build:
+  maestro_ios_file_picker:
     needs: build_ios
     runs-on: macOS-latest
     timeout-minutes: 10
-    name: iOS Maestro build (example app)
+    name: iOS Maestro file picker (copyTimeoutMs and failures)
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
@@ -209,6 +210,11 @@ jobs:
           key: ${{ runner.os }}-cap9-ios-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-
+      - name: Install Maestro CLI
+        run: |
+          export MAESTRO_VERSION=2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Build the example app for the simulator
         run: |
           set -euo pipefail
@@ -222,44 +228,10 @@ jobs:
           bun run example:install
           wait "$BOOT_PID"
           bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
-      - name: Pack simulator app
-        run: tar -czf maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator App.app
-      - name: Upload simulator app
-        uses: actions/upload-artifact@v4
-        with:
-          name: maestro-ios-simulator-app
-          path: maestro-ios-simulator-app.tgz
-          retention-days: 1
-
-  maestro_ios_file_picker:
-    needs: maestro_ios_build
-    runs-on: macOS-latest
-    timeout-minutes: 10
-    name: iOS Maestro file picker (copyTimeoutMs and failures)
-    steps:
-      - uses: actions/checkout@v6
-      - name: Install Maestro CLI
-        run: |
-          export MAESTRO_VERSION=2.12.1
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      - name: Download simulator app
-        uses: actions/download-artifact@v4
-        with:
-          name: maestro-ios-simulator-app
-          path: maestro-ios-app
       - name: Run Maestro flows (iOS)
         run: |
-          set -euo pipefail
-          mkdir -p maestro-ios-app-unpacked
-          tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C maestro-ios-app-unpacked
-          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
-          test -n "$UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
-          bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
+          bash ./scripts/run-file-picker-maestro.sh ios "$IOS_SIMULATOR_UDID"
       - name: Upload Maestro artifacts
         if: always()
         uses: actions/upload-artifact@v4
