@@ -3,6 +3,9 @@ name: iOS pickMedia copies the provider file inside the callback and returns a n
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Pick Media"
+    timeout: 60000
 - tapOn: "Pick Media"
 - extendedWaitUntil:
     visible: "Photos"

@@ -95,7 +95,6 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Developer/Xcode/DerivedData
             build/ios-derived
-            build/ios-maestro
           key: ${{ runner.os }}-cap9-ios-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-
@@ -105,29 +104,6 @@ jobs:
       - name: Verify packed package in example app (iOS)
         shell: bash
         run: bash ./.github/scripts/verify-packed-example.sh ios
-      - name: Build Maestro example app for simulator
-        run: |
-          set -euo pipefail
-          APP_BUNDLE="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
-          if [ -d "$APP_BUNDLE" ]; then
-            exit 0
-          fi
-          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
-          test -n "$UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b &
-          BOOT_PID=$!
-          bun run example:install
-          wait "$BOOT_PID"
-          bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
-      - name: Pack Maestro simulator app
-        run: tar -czf maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator App.app
-      - name: Upload Maestro simulator app
-        uses: actions/upload-artifact@v4
-        with:
-          name: maestro-ios-simulator-app
-          path: maestro-ios-simulator-app.tgz
-          retention-days: 1
   web:
     # Keep this job capped at 10 minutes; never raise it unless explicitly asked.
     timeout-minutes: 10
@@ -214,34 +190,53 @@ jobs:
           retention-days: 5
 
   maestro_ios_file_picker:
-    needs: build_ios
     runs-on: macOS-latest
     timeout-minutes: 10
     name: iOS Maestro file picker (copyTimeoutMs and failures)
     steps:
       - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - name: Cache SwiftPM and Maestro simulator build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+            build/ios-maestro
+          key: ${{ runner.os }}-cap9-ios-maestro-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/**', '!**/node_modules/**') }}
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-maestro-
+            ${{ runner.os }}-cap9-ios-
       - name: Install Maestro CLI
         run: |
           export MAESTRO_VERSION=2.12.1
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      - name: Download Maestro simulator app
-        uses: actions/download-artifact@v4
-        with:
-          name: maestro-ios-simulator-app
-          path: maestro-ios-app
-      - name: Run Maestro flows (iOS)
+      - name: Build the example app for the simulator
         run: |
           set -euo pipefail
-          mkdir -p maestro-ios-app-unpacked
-          tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C maestro-ios-app-unpacked
+          bun i
           UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           test -n "$UDID"
+          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          APP_BUNDLE="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
+          xcrun simctl bootstatus "$UDID" -b &
+          BOOT_PID=$!
+          bun run example:install
+          wait "$BOOT_PID"
+          if [ ! -d "$APP_BUNDLE" ]; then
+            bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
+          else
+            xcrun simctl install "$UDID" "$APP_BUNDLE"
+          fi
+      - name: Run Maestro flows (iOS)
+        run: |
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
-          bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
+          bash ./scripts/run-file-picker-maestro.sh ios "$IOS_SIMULATOR_UDID"
       - name: Upload Maestro artifacts
         if: always()
         uses: actions/upload-artifact@v4

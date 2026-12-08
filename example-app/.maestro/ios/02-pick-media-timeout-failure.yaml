@@ -3,6 +3,9 @@ name: iOS copyTimeoutMs of 1 ms reports a timeout failure named with the file ex
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: "Pick Media \\(1 ms timeout\\)"
+    timeout: 60000
 - tapOn: "Pick Media \\(1 ms timeout\\)"
 - extendedWaitUntil:
     visible: "Photos"
