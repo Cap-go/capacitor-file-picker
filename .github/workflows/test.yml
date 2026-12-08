@@ -244,7 +244,8 @@ jobs:
             wait "$BOOT_PID"
             xcrun simctl install "$UDID" "$APP_BUNDLE"
           fi
-          export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
+          xcrun simctl launch "$UDID" app.capgo.file.picker >/dev/null || true
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
           bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
       - name: Upload Maestro artifacts
         if: always()
