@@ -139,7 +139,7 @@ jobs:
   # Refs #18: copyTimeoutMs and failures Maestro e2e on an Android emulator.
   maestro_android_file_picker:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     name: Android Maestro file picker (copyTimeoutMs and failures)
     steps:
       - uses: actions/checkout@v6
@@ -190,7 +190,7 @@ jobs:
 
   maestro_ios_file_picker:
     runs-on: macOS-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     name: iOS Maestro file picker (copyTimeoutMs and failures)
     steps:
       - uses: actions/checkout@v6
