@@ -33,8 +33,14 @@ case "$PLATFORM" in
   "${ADB[@]}" shell am broadcast -a android.intent.action.MEDIA_MOUNTED -d "file:///sdcard/Download" >/dev/null || true
     DEVICE_ARGS=()
     [ -n "$SERIAL" ] && DEVICE_ARGS=(--device "$SERIAL")
-    maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/android-junit.xml" \
-      --debug-output "$OUT/android-debug" "$ROOT/example-app/.maestro/android/99-ci-suite.yaml"
+    ANDROID_MAESTRO_ARGS=(--format junit --output "$OUT/android-junit.xml")
+    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+      ANDROID_MAESTRO_ARGS+=(--test-output-dir "$OUT/android-test-output")
+    else
+      ANDROID_MAESTRO_ARGS+=(--debug-output "$OUT/android-debug")
+    fi
+    maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test "${ANDROID_MAESTRO_ARGS[@]}" \
+      "$ROOT/example-app/.maestro/android/99-ci-suite.yaml"
     ;;
   ios)
     UDID="${2:-${IOS_SIMULATOR_UDID:-booted}}"
@@ -58,8 +64,14 @@ PY
     xcrun simctl addmedia "$UDID" "$FIXTURES/fp19-red.png" "$FIXTURES/fp19-green.png" "$FIXTURES/fp19-blue.png"
     DEVICE_ARGS=()
     [ "$UDID" != "booted" ] && DEVICE_ARGS=(--device "$UDID")
-    maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/ios-junit.xml" \
-      --debug-output "$OUT/ios-debug" "$ROOT/example-app/.maestro/ios/99-ci-suite.yaml"
+    IOS_MAESTRO_ARGS=(--format junit --output "$OUT/ios-junit.xml")
+    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+      IOS_MAESTRO_ARGS+=(--test-output-dir "$OUT/ios-test-output")
+    else
+      IOS_MAESTRO_ARGS+=(--debug-output "$OUT/ios-debug")
+    fi
+    maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test "${IOS_MAESTRO_ARGS[@]}" \
+      "$ROOT/example-app/.maestro/ios/99-ci-suite.yaml"
     ;;
   *)
     echo "unknown platform: $PLATFORM" >&2
