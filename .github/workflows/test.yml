@@ -225,6 +225,11 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
+          (
+            export MAESTRO_VERSION=2.12.1
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          ) &
+          echo $! > "${RUNNER_TEMP}/maestro-install.pid"
       # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
       - name: Cache Maestro simulator app bundle
         id: maestro_ios_app_cache
@@ -259,19 +264,11 @@ jobs:
           bun i
           bun run example:install
           bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
-      # Cache bin only (~1MB). Never cache ~/.maestro/lib (~330MB iOS driver): restore often exceeds curl install.
-      - name: Cache Maestro CLI bin
-        uses: actions/cache@v6
-        with:
-          path: ~/.maestro/bin
-          key: ${{ runner.os }}-maestro-bin-2.12.1
       - name: Install Maestro CLI
         run: |
           set -euo pipefail
-          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
-            export MAESTRO_VERSION=2.12.1
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          fi
+          MAESTRO_PID="$(cat "${RUNNER_TEMP}/maestro-install.pid")"
+          while kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run Maestro flows (iOS)
         run: |
@@ -279,7 +276,8 @@ jobs:
           UDID="$IOS_SIMULATOR_UDID"
           test -n "$UDID"
           BOOT_PID="$(cat "${RUNNER_TEMP}/ios-boot-wait.pid")"
-          while kill -0 "$BOOT_PID" 2>/dev/null; do sleep 2; done
+          MAESTRO_PID="$(cat "${RUNNER_TEMP}/maestro-install.pid")"
+          while kill -0 "$BOOT_PID" 2>/dev/null || kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
           export PATH="$HOME/.maestro/bin:$PATH"
           APP="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           test -f "$APP/Info.plist"
