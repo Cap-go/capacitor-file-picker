@@ -212,6 +212,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-dd-
             ${{ runner.os }}-cap9-ios-
+      # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
       - name: Cache Maestro simulator app bundle
         id: maestro_ios_app_cache
         uses: actions/cache@v6
