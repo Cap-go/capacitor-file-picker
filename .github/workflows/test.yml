@@ -136,7 +136,7 @@ jobs:
       - name: Verify
         id: verify_code
         run: bun run verify:web
-  # Refs #18: copyTimeoutMs and failures Maestro e2e on an Android emulator.
+  # Refs #18: copyTimeoutMs and failures Maestro e2e on an Android emulator (no APK cache).
   maestro_android_file_picker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
