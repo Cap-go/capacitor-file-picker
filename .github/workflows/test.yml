@@ -249,13 +249,14 @@ jobs:
           key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-app-
-      - name: Cache Maestro CLI binary
+      - name: Cache Maestro CLI
         uses: actions/cache@v6
         with:
-          path: ~/.maestro/bin
-          key: ${{ runner.os }}-maestro-cli-2.12.1
+          path: ~/.maestro
+          key: ${{ runner.os }}-maestro-2.12.1
           restore-keys: |
-            ${{ runner.os }}-maestro-cli-2.12.1-
+            ${{ runner.os }}-maestro-2.12.1-
+            ${{ runner.os }}-maestro-
       - name: Install Maestro CLI
         run: |
           if [ -x "$HOME/.maestro/bin/maestro" ]; then
