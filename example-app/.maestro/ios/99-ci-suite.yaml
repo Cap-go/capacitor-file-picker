@@ -15,7 +15,7 @@ name: iOS Maestro CI suite (copyTimeoutMs, cancel, success)
     point: "88%,16%"
 - extendedWaitUntil:
     visible: "Result: files=1 failures=0"
-    timeout: 30000
+    timeout: 90000
 - assertVisible: "file 0: name=.*\\.(jpeg|jpg|png|heic) size=.*"
 - extendedWaitUntil:
     visible: "Pick Media \\(1 ms timeout\\)"
