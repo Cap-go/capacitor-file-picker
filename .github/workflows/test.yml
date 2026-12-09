@@ -252,7 +252,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: maestro-ios-simulator-app
-          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator
           retention-days: 1
 
   maestro_ios_file_picker:
@@ -270,25 +270,26 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
-      # No actions/cache for ~/.maestro: restores are ~332MB and often exceed a fresh curl install.
-      - name: Install Maestro CLI
-        run: |
-          set -euo pipefail
-          export MAESTRO_VERSION=2.12.1
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          (
+            export MAESTRO_VERSION=2.12.1
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          ) &
+          echo $! > "${RUNNER_TEMP}/maestro-install.pid"
       - name: Download Maestro simulator app
         uses: actions/download-artifact@v4
         with:
           name: maestro-ios-simulator-app
-          path: build/ios-maestro/Build/Products/Debug-iphonesimulator
+          path: build/ios-maestro/Build/Products
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
           UDID="$IOS_SIMULATOR_UDID"
           test -n "$UDID"
           BOOT_PID="$(cat "${RUNNER_TEMP}/ios-boot-wait.pid")"
-          while kill -0 "$BOOT_PID" 2>/dev/null; do sleep 2; done
+          MAESTRO_PID="$(cat "${RUNNER_TEMP}/maestro-install.pid")"
+          while kill -0 "$BOOT_PID" 2>/dev/null || kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.maestro/bin:$PATH"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           export MAESTRO_SKIP_IOS_BOOT_WAIT=1
