@@ -23,6 +23,8 @@ export interface PickFilesOptions {
   /**
    * Whether to read the file data as base64.
    * Note: Reading large files may cause memory issues.
+   * On iOS, the native read and base64 encode after the file is local shares the per-item `copyTimeoutMs`
+   * budget rather than running without a limit.
    * @default false
    */
   readData?: boolean;
@@ -30,6 +32,11 @@ export interface PickFilesOptions {
    * Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms.
    * Items that exceed this limit are reported in `failures` with reason `timeout`.
    * Web uses the browser file input and does not enforce this timeout.
+   * On iOS, `UIDocumentPickerViewController` may import cloud documents before the plugin receives a
+   * local copy URL, so that system import phase is outside this budget.
+   * When `readData` is true, iOS may still read and base64-encode the full file after the copy URL
+   * is available; that read is raced against the remaining budget per item and can still fail with
+   * `timeout` when it exceeds it.
    * @default 180000
    */
   copyTimeoutMs?: number;
@@ -53,6 +60,8 @@ export interface PickMediaOptions {
   /**
    * Whether to read the file data as base64.
    * Note: Reading large files may cause memory issues.
+   * On iOS, the native read and base64 encode after PHPicker delivers the file shares the per-item
+   * `copyTimeoutMs` budget rather than running without a limit.
    * @default false
    */
   readData?: boolean;
@@ -70,6 +79,8 @@ export interface PickMediaOptions {
    * Maximum time in milliseconds to wait for each picked item to be copied or loaded on native platforms.
    * Items that exceed this limit are reported in `failures` with reason `timeout`.
    * Web does not enforce this timeout.
+   * When `readData` is true on iOS, reading and base64-encoding the local file after PHPicker delivers
+   * it is raced against the remaining per-item budget and can fail with `timeout` when it exceeds it.
    * @default 180000
    */
   copyTimeoutMs?: number;
@@ -91,8 +102,9 @@ export interface PickFailure {
   /** Zero-based index in the user's selection order */
   index: number;
   /**
-   * Display name when known. Omitted or an empty string when the name could not be determined,
-   * for example for an Android item that timed out before its name was read.
+   * Display name when known. Omitted or an empty string when the name could not be determined.
+   * Native code may also use generated placeholders such as `file` on Android or `file.mov` on iOS
+   * when metadata is missing before a timeout or load error.
    */
   name?: string;
   reason: PickFailureReason;

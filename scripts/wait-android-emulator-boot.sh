@@ -9,9 +9,18 @@ elif [ -n "${ANDROID_DEVICE:-}" ]; then
   ADB=(adb -s "$ANDROID_DEVICE")
 fi
 
-"${ADB[@]}" wait-for-device
-
 BOOT_DEADLINE=$((SECONDS + 180))
+while true; do
+  state="$("${ADB[@]}" get-state 2>/dev/null | tr -d '\r' || true)"
+  if [ "$state" = "device" ]; then
+    break
+  fi
+  if [ "$SECONDS" -ge "$BOOT_DEADLINE" ]; then
+    echo "android emulator adb device not ready within 180s (last state: ${state:-unknown})" >&2
+    exit 1
+  fi
+  sleep 1
+done
 while true; do
   boot="$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
   if [ "$boot" = "1" ]; then

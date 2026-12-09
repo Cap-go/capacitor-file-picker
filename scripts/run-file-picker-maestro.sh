@@ -19,7 +19,7 @@ case "$PLATFORM" in
     ADB=(adb)
     [ -n "$SERIAL" ] && ADB=(adb -s "$SERIAL")
     if [ "${MAESTRO_SKIP_ANDROID_BOOT_WAIT:-0}" != "1" ]; then
-      bash "$ROOT/scripts/wait-android-emulator-boot.sh"
+      ANDROID_SERIAL="$SERIAL" bash "$ROOT/scripts/wait-android-emulator-boot.sh"
     fi
     printf 'alpha-bytes' > "$FIXTURES/fp19-alpha.txt"      # 11 bytes
     printf 'bravo-bytes!' > "$FIXTURES/fp19-bravo.txt"     # 12 bytes

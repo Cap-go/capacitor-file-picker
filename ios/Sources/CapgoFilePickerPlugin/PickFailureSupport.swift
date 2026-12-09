@@ -7,6 +7,30 @@ enum PickLoadError: Error {
     case copyFailed(String)
 }
 
+/// Per-item copy budget measured with `systemUptime` so wall-clock adjustments cannot extend it.
+struct ItemDeadline {
+    private let startUptime = ProcessInfo.processInfo.systemUptime
+    private let budget: TimeInterval
+
+    init(budgetSeconds: TimeInterval) {
+        budget = budgetSeconds
+    }
+
+    var isExpired: Bool {
+        ProcessInfo.processInfo.systemUptime - startUptime > budget
+    }
+
+    var remaining: TimeInterval {
+        max(0, budget - (ProcessInfo.processInfo.systemUptime - startUptime))
+    }
+
+    func assertNotExpired() throws {
+        if isExpired {
+            throw PickLoadError.timeout
+        }
+    }
+}
+
 /// Remembers the file a provider delivered, so a failure after delivery (copy error or deadline)
 /// is named after the delivered file instead of a predicted one.
 final class ProviderDeliveryRecord {

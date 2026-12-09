@@ -28,6 +28,7 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private var pendingCall: CAPPluginCall?
+    private var activePickToken: UUID?
     private var readData: Bool = false
     private var skipTranscoding: Bool = false
     private var copyTimeoutMs: Int = PickFailureSupport.defaultCopyTimeoutMs
@@ -42,6 +43,7 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
 
         DispatchQueue.main.async {
             self.pendingCall = call
+            self.activePickToken = UUID()
             let documentTypes = self.convertToUTTypes(from: types)
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: documentTypes, asCopy: true)
             picker.delegate = self
@@ -77,6 +79,7 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
 
         DispatchQueue.main.async {
             self.pendingCall = call
+            self.activePickToken = UUID()
             var config = PHPickerConfiguration(photoLibrary: .shared())
             config.selectionLimit = limit
             if let filter = filter {
@@ -281,16 +284,50 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
         return result
     }
 
-    private func assertBeforeDeadline(_ deadline: Date) throws {
-        if Date() > deadline {
+    private func assertBeforeDeadline(_ deadline: ItemDeadline) throws {
+        try deadline.assertNotExpired()
+    }
+
+    private func getFileInfoRespectingDeadline(
+        from url: URL,
+        readData: Bool,
+        displayName: String?,
+        deadline: ItemDeadline
+    ) throws -> [String: Any] {
+        var output: Result<[String: Any], Error>?
+        let outputLock = NSLock()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { group.leave() }
+            do {
+                let info = try self.getFileInfo(from: url, readData: readData, displayName: displayName)
+                outputLock.lock()
+                output = .success(info)
+                outputLock.unlock()
+            } catch {
+                outputLock.lock()
+                output = .failure(error)
+                outputLock.unlock()
+            }
+        }
+        let remaining = deadline.remaining
+        if group.wait(timeout: .now() + remaining) == .timedOut {
             throw PickLoadError.timeout
         }
+        outputLock.lock()
+        let result = output
+        outputLock.unlock()
+        guard let result else {
+            throw PickLoadError.missingFile
+        }
+        return try result.get()
     }
 
     private func loadProviderStableFile(
         itemProvider: NSItemProvider,
         typeIdentifier: String,
-        deadline: Date,
+        deadline: ItemDeadline,
         delivery: ProviderDeliveryRecord
     ) -> Result<URL, Error> {
         let semaphore = DispatchSemaphore(value: 0)
@@ -329,11 +366,6 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
-            if Date() > deadline {
-                publishFailure(PickLoadError.timeout)
-                return
-            }
-
             if let error = error {
                 publishFailure(error)
                 return
@@ -346,6 +378,11 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
 
             // From here a failure can still be named after the file the provider delivered.
             delivery.record(providerURL)
+
+            if deadline.isExpired {
+                publishFailure(PickLoadError.timeout)
+                return
+            }
 
             do {
                 try self.assertBeforeDeadline(deadline)
@@ -365,7 +402,7 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
 
-        let remaining = deadline.timeIntervalSinceNow
+        let remaining = deadline.remaining
         if remaining <= 0 {
             stateLock.lock()
             waiterFinished = true
@@ -414,9 +451,9 @@ public class CapgoFilePickerPlugin: CAPPlugin, CAPBridgedPlugin {
                 fileInfo["duration"] = duration
             }
             if let track = asset.tracks(withMediaType: .video).first {
-                let size = track.naturalSize.applying(track.preferredTransform)
-                fileInfo["width"] = abs(Int(size.width))
-                fileInfo["height"] = abs(Int(size.height))
+                let bounds = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform)
+                fileInfo["width"] = Int(abs(bounds.width.rounded()))
+                fileInfo["height"] = Int(abs(bounds.height.rounded()))
             }
         }
     }
@@ -457,7 +494,7 @@ extension CapgoFilePickerPlugin: UIDocumentPickerDelegate {
             let itemTimeout = TimeInterval(timeoutMs) / 1000.0
 
             for (index, url) in urls.enumerated() {
-                let deadline = Date().addingTimeInterval(itemTimeout)
+                let deadline = ItemDeadline(budgetSeconds: itemTimeout)
                 let displayName = url.lastPathComponent
                 let granted = url.startAccessingSecurityScopedResource()
                 defer {
@@ -468,7 +505,12 @@ extension CapgoFilePickerPlugin: UIDocumentPickerDelegate {
 
                 do {
                     try self.assertBeforeDeadline(deadline)
-                    var fileInfo = try self.getFileInfo(from: url, readData: shouldReadData, displayName: displayName)
+                    var fileInfo = try self.getFileInfoRespectingDeadline(
+                        from: url,
+                        readData: shouldReadData,
+                        displayName: displayName,
+                        deadline: deadline
+                    )
                     try self.assertBeforeDeadline(deadline)
                     self.enrichVideoMetadata(fileInfo: &fileInfo, from: url)
                     try self.assertBeforeDeadline(deadline)
@@ -509,6 +551,7 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
         picker.dismiss(animated: true)
 
         guard let call = pendingCall else { return }
+        let pickToken = activePickToken
 
         if results.isEmpty {
             pendingCall = nil
@@ -551,7 +594,7 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                 defer { group.leave() }
                 guard let self = self else { return }
 
-                let deadline = Date().addingTimeInterval(itemTimeout)
+                let deadline = ItemDeadline(budgetSeconds: itemTimeout)
                 let delivery = ProviderDeliveryRecord()
                 let providerResult = self.loadProviderStableFile(
                     itemProvider: itemProvider,
@@ -582,10 +625,11 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     )
                     do {
                         try self.assertBeforeDeadline(deadline)
-                        var fileInfo = try self.getFileInfo(
+                        var fileInfo = try self.getFileInfoRespectingDeadline(
                             from: stableURL,
                             readData: shouldReadData,
-                            displayName: deliveredName
+                            displayName: deliveredName,
+                            deadline: deadline
                         )
                         try self.assertBeforeDeadline(deadline)
                         self.enrichVideoMetadata(fileInfo: &fileInfo, from: stableURL)
@@ -611,7 +655,9 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
         }
 
         group.notify(queue: .main) { [weak self] in
-            self?.pendingCall = nil
+            guard let self = self else { return }
+            guard self.activePickToken == pickToken else { return }
+            self.pendingCall = nil
             let files = orderedSlots.compactMap { $0 }
             call.resolve(["files": files, "failures": failures])
         }

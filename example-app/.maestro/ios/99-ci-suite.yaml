@@ -2,7 +2,7 @@ appId: app.capgo.file.picker
 name: iOS Maestro CI suite (copyTimeoutMs, cancel, success)
 ---
 - launchApp:
-    clearState: false
+    clearState: true
 - runFlow: wait-example-app-ui.yaml
 - tapOn: "Pick Media"
 - extendedWaitUntil:
