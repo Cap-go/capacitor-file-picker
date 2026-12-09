@@ -225,6 +225,15 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 90 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
+      # Only cache the Maestro binary (~MB). Full ~/.maestro includes a ~333MB iOS driver blob
+      # whose restore/save time on Actions cache often exceeds rebuilding the driver in-run.
+      - name: Cache Maestro CLI binary
+        uses: actions/cache@v6
+        with:
+          path: ~/.maestro/bin
+          key: ${{ runner.os }}-maestro-cli-2.12.1
+          restore-keys: |
+            ${{ runner.os }}-maestro-cli-2.12.1-
       # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
       - name: Cache Maestro simulator app bundle
         id: maestro_ios_app_cache
@@ -252,14 +261,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-dd-
             ${{ runner.os }}-cap9-ios-
-      - name: Cache Maestro CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.maestro
-          key: ${{ runner.os }}-maestro-2.12.1
-          restore-keys: |
-            ${{ runner.os }}-maestro-2.12.1-
-            ${{ runner.os }}-maestro-
       - name: Install Maestro CLI
         run: |
           if [ -x "$HOME/.maestro/bin/maestro" ]; then
