@@ -233,14 +233,16 @@ jobs:
           UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           test -n "$UDID"
           echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
-          APP_BUNDLE="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
+          APP_BUNDLE="$(find "$GITHUB_WORKSPACE/build/ios-maestro" -path '*/Debug-iphonesimulator/App.app' -type d 2>/dev/null | head -1 || true)"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b &
           BOOT_PID=$!
-          if [ ! -d "$APP_BUNDLE" ]; then
+          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
             bun run example:install
             wait "$BOOT_PID"
-            bash ./scripts/build-maestro-example-app.sh ios "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro"
+            bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
+            APP_BUNDLE="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
+            xcrun simctl install "$UDID" "$APP_BUNDLE"
           else
             wait "$BOOT_PID"
             xcrun simctl install "$UDID" "$APP_BUNDLE"
