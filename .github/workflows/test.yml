@@ -271,6 +271,8 @@ jobs:
           UDID="$(bash ./scripts/resolve-ios-maestro-simulator-udid.sh)"
           echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" 2>/dev/null || true
+          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 90 &
+          echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
       - name: Cache Maestro CLI
         uses: actions/cache@v6
         with:
@@ -279,7 +281,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maestro-2.12.1-
             ${{ runner.os }}-maestro-
-          include-hidden-files: true
       - name: Install Maestro CLI
         run: |
           if [ -x "$HOME/.maestro/bin/maestro" ]; then
@@ -293,7 +294,7 @@ jobs:
         id: maestro_ios_app_cache
         uses: actions/cache@v6
         with:
-          path: maestro-ios-app-unpacked/App.app
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
           key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-app-
@@ -307,15 +308,15 @@ jobs:
         if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          mkdir -p maestro-ios-app-unpacked
-          tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C maestro-ios-app-unpacked
+          mkdir -p build/ios-maestro/Build/Products/Debug-iphonesimulator
+          tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
           UDID="$IOS_SIMULATOR_UDID"
           test -n "$UDID"
-          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 90
-          xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
+          wait "$(cat "${RUNNER_TEMP}/ios-boot-wait.pid")"
+          xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           export MAESTRO_SKIP_IOS_BOOT_WAIT=1
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
