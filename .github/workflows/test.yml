@@ -270,20 +270,13 @@ jobs:
           tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C maestro-ios-app-unpacked
           UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           test -n "$UDID"
-          xcrun simctl boot "$UDID" 2>/dev/null || true
-          BOOT_DEADLINE=180
-          BOOT_ELAPSED=0
-          while [ "$BOOT_ELAPSED" -lt "$BOOT_DEADLINE" ]; do
-            if xcrun simctl list devices booted | grep -Fq "$UDID"; then
-              break
-            fi
-            sleep 3
-            BOOT_ELAPSED=$((BOOT_ELAPSED + 3))
-          done
-          xcrun simctl list devices booted | grep -Fq "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b &
+          BOOT_PID=$!
+          wait "$BOOT_PID"
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
           xcrun simctl launch "$UDID" app.capgo.file.picker >/dev/null || true
-          export MAESTRO_DRIVER_STARTUP_TIMEOUT=120000 MAESTRO_CLI_NO_ANALYTICS=1
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
           bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
       - name: Upload Maestro artifacts
         if: always()
