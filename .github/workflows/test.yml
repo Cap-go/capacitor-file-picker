@@ -210,8 +210,55 @@ jobs:
           if-no-files-found: ignore
           retention-days: 5
 
-  maestro_ios_file_picker:
+  maestro_ios_build:
     needs: build_ios
+    runs-on: macOS-latest
+    timeout-minutes: 10
+    name: iOS Maestro example app build
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - name: Cache SwiftPM for Maestro iOS builds
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+            build/ios-maestro
+          key: ${{ runner.os }}-cap9-ios-maestro-dd-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-maestro-dd-
+            ${{ runner.os }}-cap9-ios-
+      # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
+      - name: Cache Maestro simulator app bundle
+        id: maestro_ios_app_cache
+        uses: actions/cache@v6
+        with:
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
+          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-maestro-app-
+      - name: Build the example app for the simulator
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          bun i
+          bun run example:install
+          bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
+      - name: Pack Maestro simulator app
+        run: tar -czf maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator App.app
+      - name: Upload Maestro simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-ios-simulator-app
+          path: maestro-ios-simulator-app.tgz
+          retention-days: 1
+
+  maestro_ios_file_picker:
+    needs: maestro_ios_build
     runs-on: macOS-latest
     timeout-minutes: 10
     name: iOS Maestro file picker (copyTimeoutMs and failures)
@@ -236,33 +283,6 @@ jobs:
           key: ${{ runner.os }}-maestro-dist-2.12.1
           restore-keys: |
             ${{ runner.os }}-maestro-dist-2.12.1-
-      # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
-      - name: Cache Maestro simulator app bundle
-        id: maestro_ios_app_cache
-        uses: actions/cache@v6
-        with:
-          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
-          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
-          restore-keys: |
-            ${{ runner.os }}-cap9-ios-maestro-app-
-      - uses: oven-sh/setup-bun@v2
-        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
-      - uses: actions/setup-node@v6
-        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
-        with:
-          node-version: 24.x
-      - name: Cache SwiftPM for Maestro iOS builds
-        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/Library/Caches/org.swift.swiftpm
-            ~/Library/Developer/Xcode/DerivedData
-            build/ios-maestro
-          key: ${{ runner.os }}-cap9-ios-maestro-dd-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
-          restore-keys: |
-            ${{ runner.os }}-cap9-ios-maestro-dd-
-            ${{ runner.os }}-cap9-ios-
       - name: Install Maestro CLI
         run: |
           if [ -x "$HOME/.maestro/bin/maestro" ]; then
@@ -272,13 +292,16 @@ jobs:
           export MAESTRO_VERSION=2.12.1
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      - name: Build the example app for the simulator
-        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
+      - name: Download Maestro simulator app
+        uses: actions/download-artifact@v4
+        with:
+          name: maestro-ios-simulator-app
+          path: maestro-ios-app
+      - name: Unpack Maestro simulator app
         run: |
           set -euo pipefail
-          bun i
-          bun run example:install
-          bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
+          mkdir -p build/ios-maestro/Build/Products/Debug-iphonesimulator
+          tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
