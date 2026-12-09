@@ -1,0 +1,47 @@
+appId: app.capgo.file.picker
+name: Android Maestro CI suite (copyTimeoutMs, order, cancel, success)
+---
+- launchApp:
+    clearState: true
+- runFlow: wait-example-app-ui.yaml
+- tapOn: "Pick Files"
+- tapOn: "fp19-alpha.txt"
+- extendedWaitUntil:
+    visible: "Result: files=1 failures=0"
+    timeout: 60000
+- assertVisible: "file 0: name=fp19-alpha.txt size=11"
+- extendedWaitUntil:
+    visible: "Pick Files \\(1 ms timeout\\)"
+    timeout: 60000
+- tapOn: "Pick Files \\(1 ms timeout\\)"
+- extendedWaitUntil:
+    visible: "fp19-large.bin"
+    timeout: 60000
+- tapOn: "fp19-large.bin"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=1"
+    timeout: 60000
+- assertVisible: "failure 0: reason=timeout.*"
+- extendedWaitUntil:
+    visible: "Pick Files"
+    timeout: 60000
+- tapOn: "Pick Files"
+- longPressOn: "fp19-alpha.txt"
+- tapOn: "fp19-charlie.txt"
+- tapOn: "fp19-bravo.txt"
+- tapOn: "Select"
+- extendedWaitUntil:
+    visible: "Result: files=3 failures=0"
+    timeout: 60000
+- assertVisible: "file 0: name=fp19-alpha.txt size=11"
+- assertVisible: "file 1: name=fp19-charlie.txt size=13"
+- assertVisible: "file 2: name=fp19-bravo.txt size=12"
+- extendedWaitUntil:
+    visible: "Pick Files"
+    timeout: 60000
+- tapOn: "Pick Files"
+- waitForAnimationToEnd
+- back
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=0"
+    timeout: 60000

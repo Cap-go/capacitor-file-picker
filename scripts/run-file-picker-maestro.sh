@@ -33,7 +33,7 @@ case "$PLATFORM" in
     DEVICE_ARGS=()
     [ -n "$SERIAL" ] && DEVICE_ARGS=(--device "$SERIAL")
     maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/android-junit.xml" \
-      --debug-output "$OUT/android-debug" "$ROOT"/example-app/.maestro/android/[0-9]*.yaml
+      --debug-output "$OUT/android-debug" "$ROOT/example-app/.maestro/android/99-ci-suite.yaml"
     ;;
   ios)
     UDID="${2:-${IOS_SIMULATOR_UDID:-booted}}"
@@ -58,7 +58,7 @@ PY
     DEVICE_ARGS=()
     [ "$UDID" != "booted" ] && DEVICE_ARGS=(--device "$UDID")
     maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/ios-junit.xml" \
-      --debug-output "$OUT/ios-debug" "$ROOT"/example-app/.maestro/ios/[0-9]*.yaml
+      --debug-output "$OUT/ios-debug" "$ROOT/example-app/.maestro/ios/99-ci-suite.yaml"
     ;;
   *)
     echo "unknown platform: $PLATFORM" >&2

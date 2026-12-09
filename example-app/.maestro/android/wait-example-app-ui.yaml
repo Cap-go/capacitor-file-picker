@@ -2,11 +2,8 @@ appId: app.capgo.file.picker
 ---
 # Capacitor WebView and bundled example UI must be up before picker actions.
 - extendedWaitUntil:
-    visible: "@capgo/capacitor-file-picker"
-    timeout: 90000
-- extendedWaitUntil:
     visible: "No pick yet"
-    timeout: 90000
+    timeout: 60000
 - extendedWaitUntil:
     visible: "Pick Files"
-    timeout: 90000
+    timeout: 60000
