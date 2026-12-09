@@ -18,6 +18,7 @@ case "$PLATFORM" in
     SERIAL="${ANDROID_SERIAL:-${MAESTRO_DEVICE:-}}"
     ADB=(adb)
     [ -n "$SERIAL" ] && ADB=(adb -s "$SERIAL")
+    bash "$ROOT/scripts/wait-android-emulator-boot.sh"
     printf 'alpha-bytes' > "$FIXTURES/fp19-alpha.txt"      # 11 bytes
     printf 'bravo-bytes!' > "$FIXTURES/fp19-bravo.txt"     # 12 bytes
     printf 'charlie-bytes' > "$FIXTURES/fp19-charlie.txt"  # 13 bytes
@@ -30,10 +31,13 @@ case "$PLATFORM" in
     DEVICE_ARGS=()
     [ -n "$SERIAL" ] && DEVICE_ARGS=(--device "$SERIAL")
     maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/android-junit.xml" \
-      --debug-output "$OUT/android-debug" "$ROOT/example-app/.maestro/android"
+      --debug-output "$OUT/android-debug" "$ROOT"/example-app/.maestro/android/[0-9]*.yaml
     ;;
   ios)
     UDID="${2:-${IOS_SIMULATOR_UDID:-booted}}"
+    if [ "$UDID" != "booted" ]; then
+      bash "$ROOT/scripts/wait-ios-simulator-boot.sh" "$UDID"
+    fi
     python3 - "$FIXTURES" <<'PY'
 import struct, sys, zlib
 def png(path, rgb):
@@ -52,7 +56,7 @@ PY
     DEVICE_ARGS=()
     [ "$UDID" != "booted" ] && DEVICE_ARGS=(--device "$UDID")
     maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/ios-junit.xml" \
-      --debug-output "$OUT/ios-debug" "$ROOT/example-app/.maestro/ios"
+      --debug-output "$OUT/ios-debug" "$ROOT"/example-app/.maestro/ios/[0-9]*.yaml
     ;;
   *)
     echo "unknown platform: $PLATFORM" >&2

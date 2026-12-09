@@ -3,9 +3,7 @@ name: iOS cancelling the photo picker resolves with no files and no failures
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible: "Pick Media"
-    timeout: 60000
+- runFlow: wait-example-app-ui.yaml
 - tapOn: "Pick Media"
 - extendedWaitUntil:
     visible: "Photos"

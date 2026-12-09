@@ -1,0 +1,11 @@
+appId: app.capgo.file.picker
+---
+- extendedWaitUntil:
+    visible: "@capgo/capacitor-file-picker"
+    timeout: 120000
+- extendedWaitUntil:
+    visible: "No pick yet"
+    timeout: 120000
+- extendedWaitUntil:
+    visible: "Pick Media"
+    timeout: 120000

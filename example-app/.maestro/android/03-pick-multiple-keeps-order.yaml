@@ -3,9 +3,7 @@ name: Android multi select keeps selection order (alpha, charlie, bravo) and has
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible: "Pick Files"
-    timeout: 60000
+- runFlow: wait-example-app-ui.yaml
 - tapOn: "Pick Files"
 - longPressOn: "fp19-alpha.txt"
 - tapOn: "fp19-charlie.txt"

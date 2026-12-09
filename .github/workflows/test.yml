@@ -177,8 +177,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: |
+            bash ./scripts/wait-android-emulator-boot.sh
             adb install -r "$GITHUB_WORKSPACE/maestro-apk/example.apk"
-            adb shell monkey -p app.capgo.file.picker -c android.intent.category.LAUNCHER 1 >/dev/null
             export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
             bash ./scripts/run-file-picker-maestro.sh android
       - name: Upload Maestro artifacts
@@ -270,12 +270,8 @@ jobs:
           tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C maestro-ios-app-unpacked
           UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
           test -n "$UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b &
-          BOOT_PID=$!
-          wait "$BOOT_PID"
+          bash ./scripts/wait-ios-simulator-boot.sh "$UDID"
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
-          xcrun simctl launch "$UDID" app.capgo.file.picker >/dev/null || true
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
           bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
       - name: Upload Maestro artifacts

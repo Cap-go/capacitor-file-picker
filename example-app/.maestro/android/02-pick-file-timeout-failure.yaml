@@ -3,9 +3,10 @@ name: Android copyTimeoutMs of 1 ms reports a timeout failure and no file
 ---
 - launchApp:
     clearState: true
+- runFlow: wait-example-app-ui.yaml
 - extendedWaitUntil:
     visible: "Pick Files \\(1 ms timeout\\)"
-    timeout: 60000
+    timeout: 120000
 - tapOn: "Pick Files \\(1 ms timeout\\)"
 # The 32 MB fixture cannot be copied within 1 ms, so the timeout is deterministic.
 - extendedWaitUntil:

@@ -3,9 +3,7 @@ name: Android pickFiles returns a local copy and an empty failures array
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible: "Pick Files"
-    timeout: 60000
+- runFlow: wait-example-app-ui.yaml
 - tapOn: "Pick Files"
 - tapOn: "fp19-alpha.txt"
 - extendedWaitUntil:
