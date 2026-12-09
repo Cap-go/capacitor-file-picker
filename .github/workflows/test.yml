@@ -285,11 +285,7 @@ jobs:
           test -f "$APP/Info.plist"
           open -a Simulator --args -CurrentDeviceUDID "$UDID"
           xcrun simctl bootstatus "$UDID" -b
-          python3 - "$UDID" "$APP" <<'PY'
-import subprocess, sys
-udid, app = sys.argv[1], sys.argv[2]
-subprocess.run(["xcrun", "simctl", "install", udid, app], check=True, timeout=120)
-PY
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","install",sys.argv[1],sys.argv[2]],check=True,timeout=120)' "$UDID" "$APP"
           export MAESTRO_SKIP_IOS_BOOT_WAIT=1
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
