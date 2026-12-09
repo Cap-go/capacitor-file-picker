@@ -137,10 +137,10 @@ jobs:
         id: verify_code
         run: bun run verify:web
   # Refs #18: copyTimeoutMs and failures Maestro e2e on an Android emulator (no APK cache).
-  maestro_android_file_picker:
+  maestro_android_build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    name: Android Maestro file picker (copyTimeoutMs and failures)
+    name: Android Maestro example app build
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
@@ -151,17 +151,36 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '21'
-      - name: Install Maestro CLI
-        run: |
-          export MAESTRO_VERSION=2.12.1
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      - name: Install dependencies and build the example app APK
+      - name: Build the example app APK for Maestro
         run: |
           set -euo pipefail
           bun i
           bun run example:install
           bash ./scripts/build-maestro-example-app.sh android "$GITHUB_WORKSPACE/maestro-apk"
+      - name: Upload Maestro Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-android-apk
+          path: maestro-apk/example.apk
+          retention-days: 1
+
+  maestro_android_file_picker:
+    needs: maestro_android_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Android Maestro file picker (copyTimeoutMs and failures)
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download Maestro Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: maestro-android-apk
+          path: maestro-apk
+      - name: Install Maestro CLI
+        run: |
+          export MAESTRO_VERSION=2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Enable KVM group perms
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -179,6 +198,7 @@ jobs:
           script: |
             bash ./scripts/wait-android-emulator-boot.sh
             adb install -r "$GITHUB_WORKSPACE/maestro-apk/example.apk"
+            export MAESTRO_SKIP_ANDROID_BOOT_WAIT=1
             export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
             bash ./scripts/run-file-picker-maestro.sh android
       - name: Upload Maestro artifacts
@@ -272,6 +292,7 @@ jobs:
           test -n "$UDID"
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID"
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
+          export MAESTRO_SKIP_IOS_BOOT_WAIT=1
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
           bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
       - name: Upload Maestro artifacts

@@ -18,7 +18,9 @@ case "$PLATFORM" in
     SERIAL="${ANDROID_SERIAL:-${MAESTRO_DEVICE:-}}"
     ADB=(adb)
     [ -n "$SERIAL" ] && ADB=(adb -s "$SERIAL")
-    bash "$ROOT/scripts/wait-android-emulator-boot.sh"
+    if [ "${MAESTRO_SKIP_ANDROID_BOOT_WAIT:-0}" != "1" ]; then
+      bash "$ROOT/scripts/wait-android-emulator-boot.sh"
+    fi
     printf 'alpha-bytes' > "$FIXTURES/fp19-alpha.txt"      # 11 bytes
     printf 'bravo-bytes!' > "$FIXTURES/fp19-bravo.txt"     # 12 bytes
     printf 'charlie-bytes' > "$FIXTURES/fp19-charlie.txt"  # 13 bytes
@@ -35,7 +37,7 @@ case "$PLATFORM" in
     ;;
   ios)
     UDID="${2:-${IOS_SIMULATOR_UDID:-booted}}"
-    if [ "$UDID" != "booted" ]; then
+    if [ "$UDID" != "booted" ] && [ "${MAESTRO_SKIP_IOS_BOOT_WAIT:-0}" != "1" ]; then
       bash "$ROOT/scripts/wait-ios-simulator-boot.sh" "$UDID"
     fi
     python3 - "$FIXTURES" <<'PY'
