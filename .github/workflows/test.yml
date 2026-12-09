@@ -225,16 +225,23 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
-          (
-            export MAESTRO_VERSION=2.12.1
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          ) &
-          echo $! > "${RUNNER_TEMP}/maestro-install.pid"
+      # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
+      - name: Cache Maestro simulator app bundle
+        id: maestro_ios_app_cache
+        uses: actions/cache@v6
+        with:
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
+          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-maestro-app-
       - uses: oven-sh/setup-bun@v2
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
       - uses: actions/setup-node@v6
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
         with:
           node-version: 24.x
       - name: Cache SwiftPM for Maestro iOS builds
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -245,15 +252,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-dd-
             ${{ runner.os }}-cap9-ios-
-      # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
-      - name: Cache Maestro simulator app bundle
-        id: maestro_ios_app_cache
-        uses: actions/cache@v6
-        with:
-          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
-          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
-          restore-keys: |
-            ${{ runner.os }}-cap9-ios-maestro-app-
       - name: Build the example app for the simulator
         if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
         run: |
@@ -261,17 +259,37 @@ jobs:
           bun i
           bun run example:install
           bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
+      # Cache bin only (~1MB). Never cache ~/.maestro/lib (~330MB iOS driver): restore often exceeds curl install.
+      - name: Cache Maestro CLI bin
+        uses: actions/cache@v6
+        with:
+          path: ~/.maestro/bin
+          key: ${{ runner.os }}-maestro-bin-2.12.1
+      - name: Install Maestro CLI
+        run: |
+          set -euo pipefail
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
+            export MAESTRO_VERSION=2.12.1
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
           UDID="$IOS_SIMULATOR_UDID"
           test -n "$UDID"
           BOOT_PID="$(cat "${RUNNER_TEMP}/ios-boot-wait.pid")"
-          MAESTRO_PID="$(cat "${RUNNER_TEMP}/maestro-install.pid")"
-          while kill -0 "$BOOT_PID" 2>/dev/null || kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          while kill -0 "$BOOT_PID" 2>/dev/null; do sleep 2; done
           export PATH="$HOME/.maestro/bin:$PATH"
-          xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
+          APP="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
+          test -f "$APP/Info.plist"
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          python3 - "$UDID" "$APP" <<'PY'
+import subprocess, sys
+udid, app = sys.argv[1], sys.argv[2]
+subprocess.run(["xcrun", "simctl", "install", udid, app], check=True, timeout=120)
+PY
           export MAESTRO_SKIP_IOS_BOOT_WAIT=1
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
