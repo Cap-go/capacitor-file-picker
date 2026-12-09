@@ -273,7 +273,18 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b &
           BOOT_PID=$!
-          wait "$BOOT_PID"
+          BOOT_DEADLINE=300
+          BOOT_ELAPSED=0
+          while kill -0 "$BOOT_PID" 2>/dev/null && [ "$BOOT_ELAPSED" -lt "$BOOT_DEADLINE" ]; do
+            sleep 5
+            BOOT_ELAPSED=$((BOOT_ELAPSED + 5))
+          done
+          if kill -0 "$BOOT_PID" 2>/dev/null; then
+            kill "$BOOT_PID" 2>/dev/null || true
+            echo "simulator bootstatus timed out after ${BOOT_DEADLINE}s, continuing"
+          else
+            wait "$BOOT_PID" || true
+          fi
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/maestro-ios-app-unpacked/App.app"
           xcrun simctl launch "$UDID" app.capgo.file.picker >/dev/null || true
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
