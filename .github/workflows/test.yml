@@ -210,13 +210,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 5
 
-  maestro_ios_build:
+  maestro_ios_file_picker:
     needs: build_ios
     runs-on: macOS-latest
     timeout-minutes: 10
-    name: iOS Maestro example app build
+    name: iOS Maestro file picker (copyTimeoutMs and failures)
     steps:
       - uses: actions/checkout@v6
+      - name: Select simulator and start boot
+        run: |
+          set -euo pipefail
+          UDID="$(bash ./scripts/resolve-ios-maestro-simulator-udid.sh)"
+          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
+          echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
+          (
+            export MAESTRO_VERSION=2.12.1
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          ) &
+          echo $! > "${RUNNER_TEMP}/maestro-install.pid"
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v6
         with:
@@ -248,38 +261,6 @@ jobs:
           bun i
           bun run example:install
           bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
-      - name: Upload Maestro simulator app
-        uses: actions/upload-artifact@v4
-        with:
-          name: maestro-ios-simulator-app
-          path: build/ios-maestro/Build/Products/Debug-iphonesimulator
-          retention-days: 1
-
-  maestro_ios_file_picker:
-    needs: maestro_ios_build
-    runs-on: macOS-latest
-    timeout-minutes: 10
-    name: iOS Maestro file picker (copyTimeoutMs and failures)
-    steps:
-      - uses: actions/checkout@v6
-      - name: Select simulator and start boot
-        run: |
-          set -euo pipefail
-          UDID="$(bash ./scripts/resolve-ios-maestro-simulator-udid.sh)"
-          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID" 2>/dev/null || true
-          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
-          echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
-          (
-            export MAESTRO_VERSION=2.12.1
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          ) &
-          echo $! > "${RUNNER_TEMP}/maestro-install.pid"
-      - name: Download Maestro simulator app
-        uses: actions/download-artifact@v4
-        with:
-          name: maestro-ios-simulator-app
-          path: build/ios-maestro/Build/Products
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
@@ -290,7 +271,6 @@ jobs:
           while kill -0 "$BOOT_PID" 2>/dev/null || kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.maestro/bin:$PATH"
-          xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           export MAESTRO_SKIP_IOS_BOOT_WAIT=1
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
