@@ -225,17 +225,14 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
-      # Fast restore (~4s) when the cache service cooperates; 2m cap then curl fallback (no 3m+ restore stalls).
       - name: Cache Maestro CLI
-        id: maestro_cli_cache
-        timeout-minutes: 2
-        continue-on-error: true
         uses: actions/cache@v6
         with:
           path: ~/.maestro
           key: ${{ runner.os }}-maestro-2.12.1
           restore-keys: |
             ${{ runner.os }}-maestro-2.12.1-
+            ${{ runner.os }}-maestro-
       - name: Install Maestro CLI
         run: |
           set -euo pipefail
@@ -247,8 +244,6 @@ jobs:
       # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
       - name: Cache Maestro simulator app bundle
         id: maestro_ios_app_cache
-        timeout-minutes: 2
-        continue-on-error: true
         uses: actions/cache@v6
         with:
           path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
