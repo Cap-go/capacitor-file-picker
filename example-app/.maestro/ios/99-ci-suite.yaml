@@ -1,8 +1,9 @@
 appId: app.capgo.file.picker
 name: iOS Maestro CI suite (copyTimeoutMs, cancel, success)
 ---
+# Fresh sim install each CI job; one launch keeps the flow fast. Scenarios reset via the example UI between picks.
 - launchApp:
-    clearState: true
+    clearState: false
 - runFlow: wait-example-app-ui.yaml
 - tapOn: "Pick Media"
 - extendedWaitUntil:

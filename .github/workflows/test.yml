@@ -272,6 +272,23 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 90 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
+      - name: Cache Maestro CLI
+        uses: actions/cache@v6
+        with:
+          path: ~/.maestro
+          key: ${{ runner.os }}-maestro-2.12.1
+          restore-keys: |
+            ${{ runner.os }}-maestro-2.12.1-
+            ${{ runner.os }}-maestro-
+      - name: Install Maestro CLI
+        run: |
+          if [ -x "$HOME/.maestro/bin/maestro" ]; then
+            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+            exit 0
+          fi
+          export MAESTRO_VERSION=2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
       - name: Cache Maestro simulator app bundle
         id: maestro_ios_app_cache
@@ -293,23 +310,6 @@ jobs:
           set -euo pipefail
           mkdir -p build/ios-maestro/Build/Products/Debug-iphonesimulator
           tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator
-      - name: Cache Maestro CLI
-        uses: actions/cache@v6
-        with:
-          path: ~/.maestro
-          key: ${{ runner.os }}-maestro-2.12.1
-          restore-keys: |
-            ${{ runner.os }}-maestro-2.12.1-
-            ${{ runner.os }}-maestro-
-      - name: Install Maestro CLI
-        run: |
-          if [ -x "$HOME/.maestro/bin/maestro" ]; then
-            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-            exit 0
-          fi
-          export MAESTRO_VERSION=2.12.1
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
