@@ -248,13 +248,11 @@ jobs:
           bun i
           bun run example:install
           bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
-      - name: Pack Maestro simulator app
-        run: tar -czf maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator App.app
       - name: Upload Maestro simulator app
         uses: actions/upload-artifact@v4
         with:
           name: maestro-ios-simulator-app
-          path: maestro-ios-simulator-app.tgz
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
           retention-days: 1
 
   maestro_ios_file_picker:
@@ -272,23 +270,10 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
-      # Cache the Maestro distribution (bin+lib) only. Full ~/.maestro also stores a ~333MB iOS
-      # driver artifact whose GitHub cache restore/save often exceeds rebuilding it in-run.
-      - name: Cache Maestro CLI distribution
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.maestro/bin
-            ~/.maestro/lib
-          key: ${{ runner.os }}-maestro-dist-2.12.1
-          restore-keys: |
-            ${{ runner.os }}-maestro-dist-2.12.1-
+      # No actions/cache for ~/.maestro: restores are ~332MB and often exceed a fresh curl install.
       - name: Install Maestro CLI
         run: |
-          if [ -x "$HOME/.maestro/bin/maestro" ]; then
-            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-            exit 0
-          fi
+          set -euo pipefail
           export MAESTRO_VERSION=2.12.1
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
@@ -296,12 +281,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: maestro-ios-simulator-app
-          path: maestro-ios-app
-      - name: Unpack Maestro simulator app
-        run: |
-          set -euo pipefail
-          mkdir -p build/ios-maestro/Build/Products/Debug-iphonesimulator
-          tar -xzf maestro-ios-app/maestro-ios-simulator-app.tgz -C build/ios-maestro/Build/Products/Debug-iphonesimulator
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
@@ -309,6 +289,7 @@ jobs:
           test -n "$UDID"
           BOOT_PID="$(cat "${RUNNER_TEMP}/ios-boot-wait.pid")"
           while kill -0 "$BOOT_PID" 2>/dev/null; do sleep 2; done
+          xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
           export MAESTRO_SKIP_IOS_BOOT_WAIT=1
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
