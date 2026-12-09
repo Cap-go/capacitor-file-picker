@@ -30,6 +30,7 @@ case "$PLATFORM" in
       "${ADB[@]}" push "$FIXTURES/$f" "/sdcard/Download/$f" >/dev/null
       "${ADB[@]}" shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$f" >/dev/null
     done
+  "${ADB[@]}" shell am broadcast -a android.intent.action.MEDIA_MOUNTED -d "file:///sdcard/Download" >/dev/null || true
     DEVICE_ARGS=()
     [ -n "$SERIAL" ] && DEVICE_ARGS=(--device "$SERIAL")
     maestro ${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"} test --format junit --output "$OUT/android-junit.xml" \

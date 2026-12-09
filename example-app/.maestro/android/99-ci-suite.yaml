@@ -5,6 +5,9 @@ name: Android Maestro CI suite (copyTimeoutMs, order, cancel, success)
     clearState: true
 - runFlow: wait-example-app-ui.yaml
 - tapOn: "Pick Files"
+- extendedWaitUntil:
+    visible: "fp19-alpha.txt"
+    timeout: 60000
 - tapOn: "fp19-alpha.txt"
 - extendedWaitUntil:
     visible: "Result: files=1 failures=0"
@@ -26,6 +29,9 @@ name: Android Maestro CI suite (copyTimeoutMs, order, cancel, success)
     visible: "Pick Files"
     timeout: 60000
 - tapOn: "Pick Files"
+- extendedWaitUntil:
+    visible: "fp19-alpha.txt"
+    timeout: 60000
 - longPressOn: "fp19-alpha.txt"
 - tapOn: "fp19-charlie.txt"
 - tapOn: "fp19-bravo.txt"
