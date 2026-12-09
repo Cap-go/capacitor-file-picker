@@ -208,7 +208,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Developer/Xcode/DerivedData
             build/ios-maestro
-          key: ${{ runner.os }}-cap9-ios-maestro-dd-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/ios/**', 'example-app/package.json', 'example-app/capacitor.config.*', '!**/node_modules/**') }}
+          key: ${{ runner.os }}-cap9-ios-maestro-dd-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-dd-
             ${{ runner.os }}-cap9-ios-
@@ -217,7 +217,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
-          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/ios/**', 'example-app/package.json', 'example-app/capacitor.config.*', '!**/node_modules/**') }}
+          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
           restore-keys: |
             ${{ runner.os }}-cap9-ios-maestro-app-
       - name: Build the example app for the simulator
