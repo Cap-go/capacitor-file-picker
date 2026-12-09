@@ -225,9 +225,30 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
+      # Fast restore (~4s) when the cache service cooperates; 2m cap then curl fallback (no 3m+ restore stalls).
+      - name: Cache Maestro CLI
+        id: maestro_cli_cache
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: ~/.maestro
+          key: ${{ runner.os }}-maestro-2.12.1
+          restore-keys: |
+            ${{ runner.os }}-maestro-2.12.1-
+      - name: Install Maestro CLI
+        run: |
+          set -euo pipefail
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
+            export MAESTRO_VERSION=2.12.1
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
       - name: Cache Maestro simulator app bundle
         id: maestro_ios_app_cache
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/cache@v6
         with:
           path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
@@ -259,20 +280,6 @@ jobs:
           bun i
           bun run example:install
           bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
-      # Cache bin only (~1MB). Never cache ~/.maestro/lib (~330MB iOS driver): restore often exceeds curl install.
-      - name: Cache Maestro CLI bin
-        uses: actions/cache@v6
-        with:
-          path: ~/.maestro/bin
-          key: ${{ runner.os }}-maestro-bin-2.12.1
-      - name: Install Maestro CLI
-        run: |
-          set -euo pipefail
-          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
-            export MAESTRO_VERSION=2.12.1
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          fi
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run Maestro flows (iOS)
         run: |
           set -euo pipefail
