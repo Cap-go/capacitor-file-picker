@@ -223,7 +223,7 @@ jobs:
           UDID="$(bash ./scripts/resolve-ios-maestro-simulator-udid.sh)"
           echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" 2>/dev/null || true
-          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 90 &
+          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
           echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
       # Cache the Maestro distribution (bin+lib) only. Full ~/.maestro also stores a ~333MB iOS
       # driver artifact whose GitHub cache restore/save often exceeds rebuilding it in-run.
@@ -293,7 +293,7 @@ jobs:
           export MAESTRO_DISABLE_UPDATE_CHECK=1
           bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
       - name: Upload Maestro artifacts
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: maestro-file-picker-ios
