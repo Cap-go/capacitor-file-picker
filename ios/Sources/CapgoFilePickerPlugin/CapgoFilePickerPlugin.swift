@@ -505,17 +505,12 @@ extension CapgoFilePickerPlugin: UIDocumentPickerDelegate {
 
                 do {
                     try self.assertBeforeDeadline(deadline)
-                    var fileInfo: [String: Any]
-                    if shouldReadData {
-                        fileInfo = try self.getFileInfoRespectingDeadline(
-                            from: url,
-                            readData: true,
-                            displayName: displayName,
-                            deadline: deadline
-                        )
-                    } else {
-                        fileInfo = try self.getFileInfo(from: url, readData: false, displayName: displayName)
-                    }
+                    var fileInfo = try self.getFileInfoRespectingDeadline(
+                        from: url,
+                        readData: shouldReadData,
+                        displayName: displayName,
+                        deadline: deadline
+                    )
                     try self.assertBeforeDeadline(deadline)
                     self.enrichVideoMetadata(fileInfo: &fileInfo, from: url)
                     try self.assertBeforeDeadline(deadline)
@@ -630,21 +625,12 @@ extension CapgoFilePickerPlugin: PHPickerViewControllerDelegate {
                     )
                     do {
                         try self.assertBeforeDeadline(deadline)
-                        var fileInfo: [String: Any]
-                        if shouldReadData {
-                            fileInfo = try self.getFileInfoRespectingDeadline(
-                                from: stableURL,
-                                readData: true,
-                                displayName: deliveredName,
-                                deadline: deadline
-                            )
-                        } else {
-                            fileInfo = try self.getFileInfo(
-                                from: stableURL,
-                                readData: false,
-                                displayName: deliveredName
-                            )
-                        }
+                        var fileInfo = try self.getFileInfoRespectingDeadline(
+                            from: stableURL,
+                            readData: shouldReadData,
+                            displayName: deliveredName,
+                            deadline: deadline
+                        )
                         try self.assertBeforeDeadline(deadline)
                         self.enrichVideoMetadata(fileInfo: &fileInfo, from: stableURL)
                         try self.assertBeforeDeadline(deadline)
