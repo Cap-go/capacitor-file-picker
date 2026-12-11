@@ -135,6 +135,21 @@ See Google's [Photo and Video Permissions policy](https://support.google.com/goo
 
 ## API
 
+<!-- capgo-related-plugins:start -->
+## Related Capgo Plugins
+
+### Looking for a smaller, single-purpose plugin?
+
+If you only need one isolated capability from this plugin without the full feature set:
+
+- [`@capgo/capacitor-photo-library`](https://github.com/Cap-go/capacitor-photo-library) ([docs](https://capgo.app/docs/plugins/photo-library/)) — Focused alternative if you only need Selecting user photos and videos from the device photo library (`pickMedia`). Choose `capacitor-photo-library` when you want to build your own custom HTML photo gallery UI by listing albums (`getAlbums`), paginating the library (`getLibrary`), and loading thumbnail URLs (`getThumbnailUrl`).
+
+### Complementary Capgo plugins
+
+- [`@capgo/capacitor-media-saver`](https://github.com/Cap-go/capacitor-media-saver) ([docs](https://capgo.app/docs/plugins/media-saver/)) — Saving photos, videos, and GIFs to the native Camera Roll / Android Gallery (Scoped Storage) and creating albums. Write-side counterpart to `capacitor-file-picker` and `capacitor-photo-library`.
+
+<!-- capgo-related-plugins:end -->
+
 <docgen-index>
 
 * [`pickFiles(...)`](#pickfiles)

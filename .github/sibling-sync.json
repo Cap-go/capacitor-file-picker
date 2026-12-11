@@ -1,0 +1,18 @@
+{
+  "selfRepo": "Cap-go/capacitor-file-picker",
+  "selfPlugin": "@capgo/capacitor-file-picker",
+  "peers": [
+    {
+      "peerRepo": "Cap-go/capacitor-photo-library",
+      "peerBranch": "main",
+      "peerPlugin": "@capgo/capacitor-photo-library",
+      "role": "parent",
+      "sharedScope": [
+        "Native photo & video media selection and gallery permission handling on iOS and Android"
+      ],
+      "outOfScope": [],
+      "lastReviewedPeerSha": "7dad2273dca22813ed428a919d9b1e207a658f13",
+      "recordedAt": "2026-12-11T12:00:00.000Z"
+    }
+  ]
+}
