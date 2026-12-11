@@ -133,8 +133,6 @@ For apps coming from `@capgo/capacitor-file`, a custom media browser, or another
 
 See Google's [Photo and Video Permissions policy](https://support.google.com/googleplay/android-developer/answer/14115180) for the current review requirements.
 
-## API
-
 <!-- capgo-related-plugins:start -->
 ## Related Capgo Plugins
 
@@ -149,6 +147,8 @@ If you only need one isolated capability from this plugin without the full featu
 - [`@capgo/capacitor-media-saver`](https://github.com/Cap-go/capacitor-media-saver) ([docs](https://capgo.app/docs/plugins/media-saver/)) — Saving photos, videos, and GIFs to the native Camera Roll / Android Gallery (Scoped Storage) and creating albums. Write-side counterpart to `capacitor-file-picker` and `capacitor-photo-library`.
 
 <!-- capgo-related-plugins:end -->
+
+## API
 
 <docgen-index>
 
