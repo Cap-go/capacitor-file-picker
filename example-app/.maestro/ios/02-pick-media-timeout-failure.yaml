@@ -1,0 +1,22 @@
+appId: app.capgo.file.picker
+name: iOS copyTimeoutMs of 1 ms reports a timeout failure named with the file extension
+---
+- launchApp:
+    clearState: true
+- runFlow: wait-example-app-ui.yaml
+- extendedWaitUntil:
+    visible: "Pick Media \\(1 ms timeout\\)"
+    timeout: 60000
+- tapOn: "Pick Media \\(1 ms timeout\\)"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 60000
+- tapOn:
+    point: "17%,22%"
+# The photo picker confirm button is the check mark at the top right.
+- tapOn:
+    point: "88%,16%"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=1"
+    timeout: 60000
+- assertVisible: "failure 0: reason=timeout name=.*\\.(jpeg|jpg|png|heic)"

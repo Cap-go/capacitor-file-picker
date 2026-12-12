@@ -1,0 +1,16 @@
+appId: app.capgo.file.picker
+name: iOS cancelling the photo picker resolves with no files and no failures
+---
+- launchApp:
+    clearState: true
+- runFlow: wait-example-app-ui.yaml
+- tapOn: "Pick Media"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 60000
+# The photo picker close button is the X at the top left.
+- tapOn:
+    point: "9%,16%"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=0"
+    timeout: 60000

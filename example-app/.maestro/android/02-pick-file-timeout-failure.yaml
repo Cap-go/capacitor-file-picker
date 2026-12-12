@@ -1,0 +1,19 @@
+appId: app.capgo.file.picker
+name: Android copyTimeoutMs of 1 ms reports a timeout failure and no file
+---
+- launchApp:
+    clearState: true
+- runFlow: wait-example-app-ui.yaml
+- extendedWaitUntil:
+    visible: "Pick Files \\(1 ms timeout\\)"
+    timeout: 120000
+- tapOn: "Pick Files \\(1 ms timeout\\)"
+# The 32 MB fixture cannot be copied within 1 ms, so the timeout is deterministic.
+- extendedWaitUntil:
+    visible: "fp19-large.bin"
+    timeout: 60000
+- tapOn: "fp19-large.bin"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=1"
+    timeout: 60000
+- assertVisible: "failure 0: reason=timeout.*"

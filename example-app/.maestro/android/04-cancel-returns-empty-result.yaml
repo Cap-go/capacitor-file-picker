@@ -1,0 +1,12 @@
+appId: app.capgo.file.picker
+name: Android cancelling the picker resolves with no files and no failures
+---
+- launchApp:
+    clearState: true
+- runFlow: wait-example-app-ui.yaml
+- tapOn: "Pick Files"
+- waitForAnimationToEnd
+- back
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=0"
+    timeout: 60000
