@@ -409,9 +409,15 @@ Get the native Capacitor plugin version.
 
 Result of picking files.
 
-| Prop        | Type                      | Description           |
-| ----------- | ------------------------- | --------------------- |
-| **`files`** | <code>PickedFile[]</code> | Array of picked files |
+Each selected item appears in exactly one of `files` or `failures`.
+Successful `files` entries keep selection order (failed indexes are omitted).
+Native pickers use a per-item load timeout of 120 seconds; unfinished items
+are reported with `reason: 'timeout'`.
+
+| Prop           | Type                       | Description                                                 | Since |
+| -------------- | -------------------------- | ----------------------------------------------------------- | ----- |
+| **`files`**    | <code>PickedFile[]</code>  | Array of picked files                                       |       |
+| **`failures`** | <code>PickFailure[]</code> | Items the user selected but the platform could not deliver. | 9.1.0 |
 
 
 #### PickedFile
@@ -430,6 +436,18 @@ Represents a picked file.
 | **`height`**     | <code>number</code> | Height in pixels (images/videos only)                                   |
 | **`duration`**   | <code>number</code> | Duration in seconds (videos only)                                       |
 | **`modifiedAt`** | <code>number</code> | Last modified timestamp in milliseconds                                 |
+
+
+#### PickFailure
+
+A selected item that could not be loaded into {@link <a href="#pickfilesresult">PickFilesResult.files</a>}.
+
+| Prop          | Type                                                            | Description                                                  |
+| ------------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| **`index`**   | <code>number</code>                                             | Zero-based index of the item in the user's selection.        |
+| **`name`**    | <code>string</code>                                             | Display name when known, otherwise a best-effort identifier. |
+| **`reason`**  | <code><a href="#pickfailurereason">PickFailureReason</a></code> | Classified failure reason.                                   |
+| **`message`** | <code>string</code>                                             | Human-readable detail from the platform.                     |
 
 
 #### PickFilesOptions
@@ -512,6 +530,13 @@ Permission status for file access.
 
 
 ### Type Aliases
+
+
+#### PickFailureReason
+
+Why an individual pick item could not be loaded.
+
+<code>'gone' | 'denied' | 'transient' | 'timeout'</code>
 
 
 #### PermissionState
