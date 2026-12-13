@@ -145,7 +145,6 @@ If you only need one isolated capability from this plugin without the full featu
 ### Complementary Capgo plugins
 
 - [`@capgo/capacitor-media-saver`](https://github.com/Cap-go/capacitor-media-saver) ([docs](https://capgo.app/docs/plugins/media-saver/)) — Saving photos, videos, and GIFs to the native Camera Roll / Android Gallery (Scoped Storage) and creating albums. Write-side counterpart to `capacitor-file-picker` and `capacitor-photo-library`.
-
 <!-- capgo-related-plugins:end -->
 
 ## API
