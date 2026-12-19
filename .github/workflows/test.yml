@@ -136,3 +136,165 @@ jobs:
       - name: Verify
         id: verify_code
         run: bun run verify:web
+  # Refs #18: copyTimeoutMs and failures Maestro e2e on an Android emulator (no APK cache).
+  maestro_android_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Android Maestro example app build
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+      - name: Build the example app APK for Maestro
+        run: |
+          set -euo pipefail
+          bun i
+          bun run example:install
+          bash ./scripts/build-maestro-example-app.sh android "$GITHUB_WORKSPACE/maestro-apk"
+      - name: Upload Maestro Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-android-apk
+          path: maestro-apk/example.apk
+          retention-days: 1
+
+  maestro_android_file_picker:
+    needs: maestro_android_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    name: Android Maestro file picker (copyTimeoutMs and failures)
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download Maestro Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: maestro-android-apk
+          path: maestro-apk
+      - name: Install Maestro CLI
+        run: |
+          export MAESTRO_VERSION=2.12.1
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Maestro flows (Android)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: |
+            bash ./scripts/wait-android-emulator-boot.sh
+            adb install -r "$GITHUB_WORKSPACE/maestro-apk/example.apk"
+            export MAESTRO_SKIP_ANDROID_BOOT_WAIT=1
+            export MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 MAESTRO_CLI_NO_ANALYTICS=1
+            bash ./scripts/run-android-maestro-ci.sh
+      - name: Upload Maestro artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-file-picker-android
+          path: maestro-artifacts
+          if-no-files-found: ignore
+          retention-days: 5
+
+  maestro_ios_file_picker:
+    needs: build_ios
+    runs-on: macOS-latest
+    timeout-minutes: 10
+    name: iOS Maestro file picker (copyTimeoutMs and failures)
+    steps:
+      - uses: actions/checkout@v6
+      - name: Select simulator and start boot
+        run: |
+          set -euo pipefail
+          UDID="$(bash ./scripts/resolve-ios-maestro-simulator-udid.sh)"
+          echo "IOS_SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          bash ./scripts/wait-ios-simulator-boot.sh "$UDID" 60 &
+          echo $! > "${RUNNER_TEMP}/ios-boot-wait.pid"
+          (
+            export MAESTRO_VERSION=2.12.1
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          ) &
+          echo $! > "${RUNNER_TEMP}/maestro-install.pid"
+      # App.app key must cover every Maestro iOS build input (plugin, example web, native wiring).
+      - name: Cache Maestro simulator app bundle
+        id: maestro_ios_app_cache
+        uses: actions/cache@v6
+        with:
+          path: build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app
+          key: ${{ runner.os }}-cap9-ios-maestro-app-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-maestro-app-
+      - uses: oven-sh/setup-bun@v2
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
+      - uses: actions/setup-node@v6
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
+        with:
+          node-version: 24.x
+      - name: Cache SwiftPM for Maestro iOS builds
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+            build/ios-maestro
+          key: ${{ runner.os }}-cap9-ios-maestro-dd-${{ hashFiles('package.json', 'bun.lock', 'rollup.config.mjs', 'tsconfig.json', 'scripts/build-maestro-example-app.sh', 'src/**', 'ios/Sources/**', '**/Package.swift', '**/Package.resolved', '**/*.podspec', 'example-app/package.json', 'example-app/bun.lock', 'example-app/capacitor.config.*', 'example-app/index.html', 'example-app/src/**', 'example-app/vite.config.ts', 'example-app/ios/**', '!**/node_modules/**') }}
+          restore-keys: |
+            ${{ runner.os }}-cap9-ios-maestro-dd-
+            ${{ runner.os }}-cap9-ios-
+      - name: Build the example app for the simulator
+        if: steps.maestro_ios_app_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          bun i
+          bun run example:install
+          bash ./scripts/build-maestro-example-app.sh ios generic "$GITHUB_WORKSPACE/build/ios-maestro"
+      - name: Install Maestro CLI
+        run: |
+          set -euo pipefail
+          MAESTRO_PID="$(cat "${RUNNER_TEMP}/maestro-install.pid")"
+          while kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Run Maestro flows (iOS)
+        run: |
+          set -euo pipefail
+          UDID="$IOS_SIMULATOR_UDID"
+          test -n "$UDID"
+          BOOT_PID="$(cat "${RUNNER_TEMP}/ios-boot-wait.pid")"
+          MAESTRO_PID="$(cat "${RUNNER_TEMP}/maestro-install.pid")"
+          while kill -0 "$BOOT_PID" 2>/dev/null || kill -0 "$MAESTRO_PID" 2>/dev/null; do sleep 2; done
+          export PATH="$HOME/.maestro/bin:$PATH"
+          APP="$GITHUB_WORKSPACE/build/ios-maestro/Build/Products/Debug-iphonesimulator/App.app"
+          test -f "$APP/Info.plist"
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","install",sys.argv[1],sys.argv[2]],check=True,timeout=120)' "$UDID" "$APP"
+          export MAESTRO_SKIP_IOS_BOOT_WAIT=1
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
+          export MAESTRO_CLI_NO_ANALYTICS=1
+          export MAESTRO_DISABLE_UPDATE_CHECK=1
+          bash ./scripts/run-file-picker-maestro.sh ios "$UDID"
+      - name: Upload Maestro artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-file-picker-ios
+          path: maestro-artifacts
+          if-no-files-found: ignore
+          retention-days: 5
+

@@ -1,0 +1,8 @@
+appId: app.capgo.file.picker
+---
+- extendedWaitUntil:
+    visible: "No pick yet"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Pick Media"
+    timeout: 30000

@@ -1,0 +1,46 @@
+appId: app.capgo.file.picker
+name: iOS Maestro CI suite (copyTimeoutMs, cancel, success)
+---
+# Fresh sim install each CI job; one launch keeps the flow fast. Scenarios reset via the example UI between picks.
+- launchApp:
+    clearState: false
+- runFlow: wait-example-app-ui.yaml
+- tapOn: "Pick Media"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 30000
+- tapOn:
+    point: "17%,22%"
+- tapOn:
+    point: "88%,16%"
+- extendedWaitUntil:
+    visible: "Result: files=1 failures=0"
+    timeout: 30000
+- assertVisible: "file 0: name=.*\\.(jpeg|jpg|png|heic) size=.*"
+- extendedWaitUntil:
+    visible: "Pick Media \\(1 ms timeout\\)"
+    timeout: 30000
+- tapOn: "Pick Media \\(1 ms timeout\\)"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 30000
+- tapOn:
+    point: "17%,22%"
+- tapOn:
+    point: "88%,16%"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=1"
+    timeout: 30000
+- assertVisible: "failure 0: reason=timeout name=.*\\.(jpeg|jpg|png|heic)"
+- extendedWaitUntil:
+    visible: "Pick Media"
+    timeout: 30000
+- tapOn: "Pick Media"
+- extendedWaitUntil:
+    visible: "Photos"
+    timeout: 30000
+- tapOn:
+    point: "9%,16%"
+- extendedWaitUntil:
+    visible: "Result: files=0 failures=0"
+    timeout: 30000
