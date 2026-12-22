@@ -69,3 +69,8 @@ captures
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild
 package-lock.json
+
+# Generated native projects for the Maestro example app
+example-app/android/
+example-app/ios/
+maestro-artifacts/

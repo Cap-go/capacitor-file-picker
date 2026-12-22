@@ -16,12 +16,19 @@
       <section class="intro">
         <h1>@capgo/capacitor-file-picker</h1>
         <p class="lead">Pick files or media from the native file picker.</p>
+        <label class="field" for="copy-timeout">
+          Copy timeout (ms, empty for the default)
+          <input id="copy-timeout" type="number" inputmode="numeric" min="1" placeholder="180000" />
+        </label>
         <div class="actions">
           <button id="pick-files">Pick Files</button>
+          <button id="pick-files-short" class="secondary">Pick Files (1 ms timeout)</button>
           <button id="pick-media" class="secondary">Pick Media</button>
+          <button id="pick-media-short" class="secondary">Pick Media (1 ms timeout)</button>
           <button id="get-version" class="secondary">Plugin Version</button>
         </div>
       </section>
+      <div id="summary" aria-live="polite" role="status"><p>No pick yet</p></div>
       <pre id="output" aria-live="polite" tabindex="0" role="region" aria-label="Picker result">
 Choose an action to inspect picker results.</pre
       >

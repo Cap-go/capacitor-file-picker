@@ -171,3 +171,36 @@ button:not(:disabled):hover {
     transform: none;
   }
 }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.field input {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--output-bg);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+#summary {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--output-bg);
+  word-break: break-word;
+  font-size: 0.85rem;
+  font-family: ui-monospace, monospace;
+}
+
+#summary p {
+  margin: 0.15rem 0;
+}
